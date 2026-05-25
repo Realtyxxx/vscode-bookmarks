@@ -2,7 +2,7 @@
     "name": "agent-bookmarks",
     "displayName": "Agent Bookmarks",
     "description": "Mark lines, jump to them, and keep project bookmarks in sync with agent edits",
-    "version": "14.1.1-agent.5",
+    "version": "14.1.1-agent.6",
     "publisher": "realtyxxx",
     "engines": {
         "vscode": "^1.78.0"
@@ -455,7 +455,7 @@
                 {
                     "command": "_bookmarks.clearFromAllFiles#sideBar",
                     "when": "view == bookmarksExplorer",
-                    "group": "navigation@11"
+                    "group": "2_bookmarks@1"
                 },
                 {
                     "command": "_bookmarks.viewAsList#sideBar",
