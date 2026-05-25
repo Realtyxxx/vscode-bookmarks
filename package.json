@@ -2,7 +2,7 @@
     "name": "agent-bookmarks",
     "displayName": "Agent Bookmarks",
     "description": "Mark lines, jump to them, and keep project bookmarks in sync with agent edits",
-    "version": "14.1.1-agent.4",
+    "version": "14.1.1-agent.5",
     "publisher": "realtyxxx",
     "engines": {
         "vscode": "^1.78.0"
@@ -57,6 +57,9 @@
         "onCommand:_bookmarks.addBookmark#sideBar",
         "onCommand:_bookmarks.search#sideBar",
         "onCommand:bookmarks.refresh",
+        "onCommand:bookmarks.selectTagFilter",
+        "onCommand:bookmarks.clearTagFilter",
+        "onCommand:bookmarks.selectFilterPreset",
         "onCommand:_bookmarks.viewAsTree#sideBar",
         "onCommand:_bookmarks.viewAsList#sideBar",
         "onCommand:bookmarks.openSettings",
@@ -77,7 +80,8 @@
         "onCommand:_bookmarks.openFolderWelcome",
         "onCommand:bookmarks.supportBookmarks",
         "onCommand:_bookmarks.openSideBar",
-        "onCommand:bookmarks.export"
+        "onCommand:bookmarks.export",
+        "onCommand:bookmarks.validateBookmarkSource"
     ],
     "main": "./dist/extension-node.js",
     "l10n": "./l10n",
@@ -188,6 +192,24 @@
                 "icon": "$(refresh)"
             },
             {
+                "command": "bookmarks.selectTagFilter",
+                "title": "%bookmarks.commands.selectTagFilter.title%",
+                "category": "%bookmarks.commands.category.bookmarks%",
+                "icon": "$(filter)"
+            },
+            {
+                "command": "bookmarks.clearTagFilter",
+                "title": "%bookmarks.commands.clearTagFilter.title%",
+                "category": "%bookmarks.commands.category.bookmarks%",
+                "icon": "$(filter-filled)"
+            },
+            {
+                "command": "bookmarks.selectFilterPreset",
+                "title": "%bookmarks.commands.selectFilterPreset.title%",
+                "category": "%bookmarks.commands.category.bookmarks%",
+                "icon": "$(list-selection)"
+            },
+            {
                 "command": "_bookmarks.viewAsTree#sideBar",
                 "title": "%bookmarks.commands.viewAsTree#sideBar.title%",
                 "icon": "$(list-tree)",
@@ -283,6 +305,11 @@
             {
                 "command": "bookmarks.export",
                 "title": "%bookmarks.commands.export.title%",
+                "category": "%bookmarks.commands.category.bookmarks%"
+            },
+            {
+                "command": "bookmarks.validateBookmarkSource",
+                "title": "%bookmarks.commands.validateBookmarkSource.title%",
                 "category": "%bookmarks.commands.category.bookmarks%"
             }
         ],
@@ -409,6 +436,21 @@
                     "command": "bookmarks.refresh",
                     "when": "view == bookmarksExplorer",
                     "group": "navigation@10"
+                },
+                {
+                    "command": "bookmarks.selectTagFilter",
+                    "when": "view == bookmarksExplorer",
+                    "group": "navigation@8"
+                },
+                {
+                    "command": "bookmarks.selectFilterPreset",
+                    "when": "view == bookmarksExplorer",
+                    "group": "navigation@8.5"
+                },
+                {
+                    "command": "bookmarks.clearTagFilter",
+                    "when": "view == bookmarksExplorer && bookmarks.hasTagFilter",
+                    "group": "navigation@9"
                 },
                 {
                     "command": "_bookmarks.clearFromAllFiles#sideBar",
@@ -954,7 +996,8 @@
         "pretest": "npm run compile && npm run lint",
         "test-compile": "tsc -p ./ && npm run webpack",
         "just-test": "node ./out/src/test/runTest.js",
-        "test": "npm run test-compile && npm run just-test"
+        "test": "npm run test-compile && npm run just-test",
+        "validate-bookmark-source": "node scripts/validate-bookmark-source.js"
     },
     "dependencies": {
         "os-browserify": "^0.3.0",

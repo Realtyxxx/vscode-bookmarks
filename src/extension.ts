@@ -14,7 +14,7 @@ import { createBookmarkDecorations, createBookmarkLabelInlineDecoration, updateD
 import { File } from "./core/file";
 import { Controller } from "./core/controller";
 import { indexOfBookmark, listBookmarks, nextBookmark, sortBookmarks } from "./core/operations";
-import { getProjectBookmarksUri, isProjectBookmarksInternalWrite, loadBookmarks, reloadBookmarks, saveBookmarks } from "./storage/workspaceState";
+import { getProjectBookmarksUri, getProjectBookmarkSourcesPattern, isProjectBookmarksInternalWrite, loadBookmarks, reloadBookmarks, saveBookmarks } from "./storage/workspaceState";
 import { pickController } from "./quickpick/controllerPicker";
 import { expandSelectionToNextBookmark, selectBookmarkedLines, shrinkSelection } from "./selections";
 import { BookmarksExplorer } from "./sidebar/bookmarkProvider";
@@ -27,9 +27,12 @@ import { isInDiffEditor, previewPositionInDocument, revealPosition } from "./uti
 import { registerOpenSettings } from "./commands/openSettings";
 import { registerSupportBookmarks } from "./commands/supportBookmarks";
 import { registerExport } from "./commands/export";
+import { registerValidateBookmarkSource } from "./commands/validateBookmarkSource";
 import { registerHelpAndFeedbackView } from "./sidebar/helpAndFeedbackView";
 import { registerWhatsNew } from "./whats-new/commands";
 import { ViewAs } from "./sidebar/nodes";
+import { collectSidebarFilterTags, getSidebarTagFilter, setSidebarTagFilter } from "./sidebar/tagFilter";
+import { loadSidebarFilterPresets } from "./sidebar/filterPresets";
 import { Selection } from "vscode";
 import { EditorLineNumberContextParams, updateLinesWithBookmarkContext } from "./gutter/editorLineNumberContext";
 import { registerGutterCommands } from "./gutter/commands";
@@ -69,6 +72,7 @@ export async function activate(context: vscode.ExtensionContext) {
     registerOpenSettings();
     registerSupportBookmarks();
     registerExport(() => controllers);
+    registerValidateBookmarkSource();
     try {
         registerHelpAndFeedbackView(context);
     } catch (error) {
@@ -310,8 +314,12 @@ export async function activate(context: vscode.ExtensionContext) {
 
     const viewAsList = Container.context.globalState.get<boolean>("viewAsList", false);
     vscode.commands.executeCommand("setContext", "bookmarks.viewAsList", viewAsList);
+    void updateSidebarTagFilterContext();
     vscode.commands.registerCommand("_bookmarks.viewAsTree#sideBar", () => toggleViewAs(ViewAs.VIEW_AS_TREE));
     vscode.commands.registerCommand("_bookmarks.viewAsList#sideBar", () => toggleViewAs(ViewAs.VIEW_AS_LIST));
+    vscode.commands.registerCommand("bookmarks.selectTagFilter", () => selectSidebarTagFilter());
+    vscode.commands.registerCommand("bookmarks.clearTagFilter", () => clearSidebarTagFilter());
+    vscode.commands.registerCommand("bookmarks.selectFilterPreset", () => selectSidebarFilterPreset());
     function toggleViewAs(view: ViewAs) {
         if (view === ViewAs.VIEW_AS_LIST) {
             vscode.commands.executeCommand("setContext", "bookmarks.viewAsList", true);
@@ -320,6 +328,81 @@ export async function activate(context: vscode.ExtensionContext) {
         }
         Container.context.globalState.update("viewAsList", view === ViewAs.VIEW_AS_LIST);
         debouncedRefresh();
+    }
+
+    async function updateSidebarTagFilterContext(): Promise<void> {
+        const selectedTags = getSidebarTagFilter();
+        await vscode.commands.executeCommand("setContext", "bookmarks.hasTagFilter", selectedTags.length > 0);
+    }
+
+    async function selectSidebarTagFilter(): Promise<void> {
+        const availableTags = collectSidebarFilterTags(controllers);
+        if (availableTags.length === 0) {
+            vscode.window.showInformationMessage(vscode.l10n.t("No bookmark tags found"));
+            return;
+        }
+
+        const selectedTags = new Set(getSidebarTagFilter());
+        const selections = await vscode.window.showQuickPick(
+            availableTags.map(tag => ({ label: tag, picked: selectedTags.has(tag) })),
+            {
+                canPickMany: true,
+                placeHolder: vscode.l10n.t("Select bookmark tags to show")
+            }
+        );
+        if (!selections) {
+            return;
+        }
+
+        await setSidebarTagFilter(selections.map(selection => selection.label));
+        await updateSidebarTagFilterContext();
+        debouncedRefresh();
+        bookmarkExplorer.updateBadge();
+        debouncedUpdateStatusBar();
+    }
+
+    async function selectSidebarFilterPreset(): Promise<void> {
+        const result = await loadSidebarFilterPresets();
+        if (result.warnings.length > 0) {
+            vscode.window.showWarningMessage(vscode.l10n.t(
+                "Some bookmark filter presets were skipped. Check the extension host log for details."
+            ));
+            console.warn("Bookmark filter preset warnings:", result.warnings);
+        }
+
+        if (result.presets.length === 0) {
+            vscode.window.showInformationMessage(vscode.l10n.t("No bookmark filter presets found"));
+            return;
+        }
+
+        const selection = await vscode.window.showQuickPick(
+            result.presets.map(preset => ({
+                label: preset.name,
+                description: preset.workspaceFolder?.name,
+                detail: preset.description ?? preset.tags.join(", "),
+                preset
+            })),
+            {
+                placeHolder: vscode.l10n.t("Select a bookmark filter preset")
+            }
+        );
+        if (!selection) {
+            return;
+        }
+
+        await setSidebarTagFilter(selection.preset.tags);
+        await updateSidebarTagFilterContext();
+        debouncedRefresh();
+        bookmarkExplorer.updateBadge();
+        debouncedUpdateStatusBar();
+    }
+
+    async function clearSidebarTagFilter(): Promise<void> {
+        await setSidebarTagFilter([]);
+        await updateSidebarTagFilterContext();
+        debouncedRefresh();
+        bookmarkExplorer.updateBadge();
+        debouncedUpdateStatusBar();
     }
 
     vscode.window.onDidChangeActiveTextEditor(editor => {
@@ -613,6 +696,8 @@ export async function activate(context: vscode.ExtensionContext) {
         for (const workspaceFolder of vscode.workspace.workspaceFolders) {
             const pattern = new vscode.RelativePattern(workspaceFolder, ".vscode/bookmarks.json");
             const watcher = vscode.workspace.createFileSystemWatcher(pattern);
+            const sourcePattern = new vscode.RelativePattern(workspaceFolder, getProjectBookmarkSourcesPattern());
+            const sourceWatcher = vscode.workspace.createFileSystemWatcher(sourcePattern);
             const reload = debounce(async (uri: Uri) => {
                 if (isProjectBookmarksInternalWrite(uri)) {
                     return;
@@ -626,17 +711,22 @@ export async function activate(context: vscode.ExtensionContext) {
 
             projectBookmarksWatchers.push(
                 watcher,
+                sourceWatcher,
                 reloadDisposable,
                 watcher.onDidCreate(reload),
                 watcher.onDidChange(reload),
-                watcher.onDidDelete(reload)
+                watcher.onDidDelete(reload),
+                sourceWatcher.onDidCreate(reload),
+                sourceWatcher.onDidChange(reload),
+                sourceWatcher.onDidDelete(reload)
             );
         }
     }
 
     async function reloadProjectBookmarks(workspaceFolder: vscode.WorkspaceFolder, uri: Uri): Promise<void> {
         const expectedUri = getProjectBookmarksUri(workspaceFolder);
-        if (uri.toString() !== expectedUri.toString()) {
+        const sourcePrefix = vscode.Uri.joinPath(workspaceFolder.uri, ".vscode", "bookmarks.d").toString();
+        if (uri.toString() !== expectedUri.toString() && !uri.toString().startsWith(`${sourcePrefix}/`)) {
             return;
         }
 

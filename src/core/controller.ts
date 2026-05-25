@@ -516,7 +516,16 @@ export class Controller {
         }
 
         const newController: Controller = new Controller(this.workspaceFolder);
-        newController.files = JSON.parse(JSON.stringify(this.files)).filter(canBeSaved);
+        newController.files = JSON.parse(JSON.stringify(this.files))
+            .map((file: File) => {
+                file.bookmarks = file.bookmarks.filter(bookmark => !bookmark.sourceId).map(bookmark => ({
+                    line: bookmark.line,
+                    column: bookmark.column,
+                    label: bookmark.label
+                }));
+                return file;
+            })
+            .filter(canBeSaved);
 
         delete newController.workspaceFolder;
         delete newController.onDidClearBookmarksEmitter;

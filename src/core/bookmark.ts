@@ -9,6 +9,9 @@ export interface Bookmark {
     line: number;
     column: number;
     label?: string;
+    sourceId?: string;
+    tags?: string[];
+    effectiveTags?: string[];
 }
 
 export interface BookmarkQuickPickItem extends QuickPickItem {

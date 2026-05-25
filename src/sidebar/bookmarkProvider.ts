@@ -13,13 +13,19 @@ import { Container } from "../core/container";
 import { FileNode } from "./fileNode";
 import { BookmarkNode, BookmarkPreview } from "./bookmarkNode";
 import { WorkspaceNode } from "./workspaceNode";
+import { MANUAL_BOOKMARK_SOURCE, SourceNode } from "./sourceNode";
 import { BookmarkNodeKind } from "./nodes";
 import { BadgeConfig } from "../core/constants";
+import { countFilteredBookmarks, countFilteredFiles, filteredBookmarks, getSidebarTagFilter, withFilteredBookmarks } from "./tagFilter";
+import { File } from "../core/file";
+import { Bookmark } from "../core/bookmark";
 
-export class BookmarkProvider implements vscode.TreeDataProvider<BookmarkNode | WorkspaceNode | FileNode> {
+type SidebarNode = BookmarkNode | WorkspaceNode | FileNode | SourceNode;
 
-    private _onDidChangeTreeData: vscode.EventEmitter<BookmarkNode | void> = new vscode.EventEmitter<BookmarkNode | void>();
-    public readonly onDidChangeTreeData: vscode.Event<BookmarkNode | void> = this._onDidChangeTreeData.event;
+export class BookmarkProvider implements vscode.TreeDataProvider<SidebarNode> {
+
+    private _onDidChangeTreeData: vscode.EventEmitter<SidebarNode | void> = new vscode.EventEmitter<SidebarNode | void>();
+    public readonly onDidChangeTreeData: vscode.Event<SidebarNode | void> = this._onDidChangeTreeData.event;
 
     private tree: BookmarkNode[] = [];
 
@@ -174,19 +180,20 @@ export class BookmarkProvider implements vscode.TreeDataProvider<BookmarkNode | 
         this._onDidChangeTreeData.fire();
     }
 
-    public getTreeItem(element: BookmarkNode): vscode.TreeItem {
+    public getTreeItem(element: SidebarNode): vscode.TreeItem {
         return element;
     }
 
     // very much based in `listFromAllFiles` command
-    public getChildren(element?: FileNode | WorkspaceNode): Thenable<BookmarkNode[] | WorkspaceNode[] | FileNode[]> {
+    public getChildren(element?: FileNode | WorkspaceNode | SourceNode): Thenable<BookmarkNode[] | WorkspaceNode[] | FileNode[] | SourceNode[]> {
 
         // no bookmark
         // let totalBookmarkCount = 0;
 
+        const selectedTags = getSidebarTagFilter();
         let someFileHasBookmark: boolean;
         for (const controller of this.controllers) {
-            someFileHasBookmark = controller.hasAnyBookmark();
+            someFileHasBookmark = controller.files.some(file => filteredBookmarks(file, selectedTags).length > 0);
             if (someFileHasBookmark) { break; }
         }
 
@@ -201,12 +208,19 @@ export class BookmarkProvider implements vscode.TreeDataProvider<BookmarkNode | 
             if (element) {
 
                 if (element.kind === BookmarkNodeKind.NODE_WORKSPACE_FOLDER) {
-
-                    const promisses = [];
                     const ne = <WorkspaceNode>element;
-                    for (const file of ne.controller.files) {
-                        const pp = listBookmarks(file, ne.controller.workspaceFolder);
-                        promisses.push(pp);
+                    resolve(sourceNodesForControllers([ ne.controller ], selectedTags, this.collapsibleState));
+                    return;
+                }
+
+                if (element.kind === BookmarkNodeKind.NODE_SOURCE) {
+                    const promisses = [];
+                    const sourceNode = <SourceNode>element;
+                    for (const controller of sourceNode.controllers) {
+                        for (const file of controller.files) {
+                            const pp = listBookmarks(withFilteredAndSourceBookmarks(file, selectedTags, sourceNode.sourceId), controller.workspaceFolder);
+                            promisses.push(pp);
+                        }
                     }
 
                     Promise.all(promisses).then(
@@ -214,39 +228,42 @@ export class BookmarkProvider implements vscode.TreeDataProvider<BookmarkNode | 
 
                             // raw list
                             const lll: FileNode[] = [];
-                            for (const bb of ne.controller.files) {
+                            for (const controller of sourceNode.controllers) {
+                                for (const bb of controller.files) {
 
-                                // this bookmark has bookmarks?
-                                if (bb.bookmarks.length > 0) {
+                                    // this bookmark has bookmarks?
+                                    const visibleBookmarks = filteredAndSourceBookmarks(bb, selectedTags, sourceNode.sourceId);
+                                    if (visibleBookmarks.length > 0) {
 
-                                    const books: BookmarkPreview[] = [];
+                                        const books: BookmarkPreview[] = [];
 
-                                    // search from `values`no
-                                    for (const elm of values) {
-                                        if (elm) {
-                                            for (const elementInside of elm) {
+                                        // search from `values`no
+                                        for (const elm of values) {
+                                            if (elm) {
+                                                for (const elementInside of elm) {
 
-                                                if (bb.path === elementInside.detail) {
+                                                    if (bb.path === elementInside.detail) {
 
-                                                    const point: Point = parsePosition(elementInside.description);
-                                                    books.push(
-                                                        {
-                                                            file: elementInside.detail,
-                                                            line: point.line,
-                                                            column: point.column,
-                                                            preview: elementInside.label.replace(codicons.tag, "\u270E"),
-                                                            uri: elementInside.uri
-                                                        }
-                                                    );
+                                                        const point: Point = parsePosition(elementInside.description);
+                                                        books.push(
+                                                            {
+                                                                file: elementInside.detail,
+                                                                line: point.line,
+                                                                column: point.column,
+                                                                preview: elementInside.label.replace(codicons.tag, "\u270E"),
+                                                                uri: elementInside.uri
+                                                            }
+                                                        );
+                                                    }
                                                 }
                                             }
                                         }
-                                    }
 
-                                    const itemPath = path.basename(bb.path);
-                                    const bn: FileNode = new FileNode(itemPath, removeRelativePathFromFile(bb.path), this.collapsibleState, BookmarkNodeKind.NODE_FILE, bb, books);
-                                    lll.push(bn);
-                                    // this.tree.push(bn);
+                                        const itemPath = path.basename(bb.path);
+                                        const bn: FileNode = new FileNode(itemPath, removeRelativePathFromFile(bb.path), this.collapsibleState, BookmarkNodeKind.NODE_FILE, bb, books);
+                                        lll.push(bn);
+                                        // this.tree.push(bn);
+                                    }
                                 }
                             }
 
@@ -292,13 +309,18 @@ export class BookmarkProvider implements vscode.TreeDataProvider<BookmarkNode | 
                     return;
                 }
 
+                if (!viewAsList) {
+                    resolve(sourceNodesForControllers(this.controllers, selectedTags, this.collapsibleState));
+                    return;
+                }
+
                 this.tree = [];
                 const promisses = [];
 
                 // get all files, from all controllers/workspaces
                 for (const controller of this.controllers) {
                     for (const file of controller.files) {
-                        const pp = listBookmarks(file, controller.workspaceFolder);
+                        const pp = listBookmarks(withFilteredBookmarks(file, selectedTags), controller.workspaceFolder);
                         promisses.push(pp);
                     }
                 }
@@ -313,7 +335,8 @@ export class BookmarkProvider implements vscode.TreeDataProvider<BookmarkNode | 
                             for (const bb of controller.files) {
 
                                 // this bookmark has bookmarks?
-                                if (bb.bookmarks.length > 0) {
+                                const visibleBookmarks = filteredBookmarks(bb, selectedTags);
+                                if (visibleBookmarks.length > 0) {
 
                                     const books: BookmarkPreview[] = [];
 
@@ -379,9 +402,47 @@ function removeRelativePathFromFile(aPath: string): string {
     return dirname;
 }
 
+function bookmarkSource(bookmark: Bookmark): string {
+    return bookmark.sourceId && bookmark.sourceId.length > 0 ? bookmark.sourceId : MANUAL_BOOKMARK_SOURCE;
+}
+
+function filteredAndSourceBookmarks(file: File, selectedTags: readonly string[], sourceId: string): Bookmark[] {
+    return filteredBookmarks(file, selectedTags).filter(bookmark => bookmarkSource(bookmark) === sourceId);
+}
+
+function withFilteredAndSourceBookmarks(file: File, selectedTags: readonly string[], sourceId: string): File {
+    return {
+        ...file,
+        bookmarks: filteredAndSourceBookmarks(file, selectedTags, sourceId)
+    };
+}
+
+function sourceNodesForControllers(controllers: readonly Controller[], selectedTags: readonly string[], collapsibleState: vscode.TreeItemCollapsibleState): SourceNode[] {
+    const sourceIds = new Set<string>();
+    for (const controller of controllers) {
+        for (const file of controller.files) {
+            for (const bookmark of filteredBookmarks(file, selectedTags)) {
+                sourceIds.add(bookmarkSource(bookmark));
+            }
+        }
+    }
+
+    return [ ...sourceIds ]
+        .sort((left, right) => {
+            if (left === MANUAL_BOOKMARK_SOURCE) {
+                return -1;
+            }
+            if (right === MANUAL_BOOKMARK_SOURCE) {
+                return 1;
+            }
+            return left.localeCompare(right);
+        })
+        .map(sourceId => new SourceNode(sourceId, [ ...controllers ], collapsibleState, BookmarkNodeKind.NODE_SOURCE));
+}
+
 export class BookmarksExplorer {
 
-    private bookmarksExplorer: vscode.TreeView<BookmarkNode | WorkspaceNode | FileNode>;
+    private bookmarksExplorer: vscode.TreeView<SidebarNode>;
     private treeDataProvider: BookmarkProvider;
     private controllers: Controller[];
     private controllerListenerDisposables: vscode.Disposable[] = [];
@@ -436,10 +497,7 @@ export class BookmarksExplorer {
     }
 
     private updateBadgeAllFiles() {
-        let total = 0;
-        this.controllers.forEach(controller =>
-            total = total + controller.countBookmarks()
-        );
+        const total = countFilteredBookmarks(this.controllers, getSidebarTagFilter());
 
         const badgeTooltip = total === 0
             ? ""
@@ -451,10 +509,7 @@ export class BookmarksExplorer {
     }
 
     private updateBadgePerFile() {
-        let total = 0;
-        this.controllers.forEach(controller =>
-            total = total + controller.countFilesWithBookmarks()
-        );
+        const total = countFilteredFiles(this.controllers, getSidebarTagFilter());
 
         const badgeTooltip = total === 0
             ? ""

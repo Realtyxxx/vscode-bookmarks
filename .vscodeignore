@@ -19,3 +19,5 @@ webpack.config.js
 .devcontainer/
 .nvmrc
 AGENTS.md
+.understand-anything/**
+.understand-anything
