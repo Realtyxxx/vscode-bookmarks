@@ -111,5 +111,17 @@
     "bookmarks.walkthroughs.workingWithRemotes.title": "Trabajando con remotos",
     "bookmarks.walkthroughs.workingWithRemotes.description": "La extensión acepta escenarios de [Desarrollo remoto](https://code.visualstudio.com/docs/remote/remote-overview). Además de poder usar Bookmarks localmente, también puedes usarla en WSL, Contenedores, SSH y Codespaces.",
     "bookmarks.walkthroughs.customizingAppearance.title": "Personalizando la apariencia",
-    "bookmarks.walkthroughs.customizingAppearance.description": "Personaliza cómo se ven los marcadores, sus iconos, sus líneas y la regla general.\n[Abrir la configuración - Icono del canal](command:workbench.action.openSettings?%5B%22bookmarks.gutterIcon%22%5D)\n[Abrir la configuración - Línea](command:workbench.action.openSettingsJson?%5B%22workbench.colorCustomizations%22%5D)"
+    "bookmarks.walkthroughs.customizingAppearance.description": "Personaliza cómo se ven los marcadores, sus iconos, sus líneas y la regla general.\n[Abrir la configuración - Icono del canal](command:workbench.action.openSettings?%5B%22bookmarks.gutterIcon%22%5D)\n[Abrir la configuración - Línea](command:workbench.action.openSettingsJson?%5B%22workbench.colorCustomizations%22%5D)",
+    "bookmarks.commands.clearTagFilter.title": "Clear Tag Filter",
+    "bookmarks.commands.editTags.title": "Edit Tags",
+    "bookmarks.commands.selectFilterPreset.title": "Select Filter Preset",
+    "bookmarks.commands.selectTagFilter.title": "Filter by Tags",
+    "bookmarks.commands.setTagFilterExpression.title": "Set Tag Filter Expression",
+    "bookmarks.commands.validateBookmarkSource.title": "Validate Bookmark Sources",
+    "bookmarks.configuration.label.inline.type.description": "Specifies the visual style of the inline bookmark label.",
+    "bookmarks.configuration.label.inline.type.enumDescriptions.bordered": "Show label with border and transparent/subtle background.",
+    "bookmarks.configuration.label.inline.type.enumDescriptions.inverse": "Show label as a pill with filled background and high-contrast text.",
+    "bookmarks.configuration.label.inline.type.enumDescriptions.none": "Show plain label text with no border or background.",
+    "bookmarks.views.Tags.name": "Tags",
+    "bookmarks.viewsWelcome.bookmarksTags.contents": "No bookmark tags found in the current workspace.\nAdd visibility tags to bookmarks (e.g. from explaining tools) to filter here."
 }

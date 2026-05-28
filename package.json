@@ -82,7 +82,9 @@
         "onCommand:bookmarks.supportBookmarks",
         "onCommand:_bookmarks.openSideBar",
         "onCommand:bookmarks.export",
-        "onCommand:bookmarks.validateBookmarkSource"
+        "onCommand:bookmarks.validateBookmarkSource",
+        "onCommand:bookmarks.editTags",
+        "onCommand:_bookmarks.editTags"
     ],
     "main": "./dist/extension-node.js",
     "l10n": "./l10n",
@@ -328,6 +330,16 @@
                 "command": "bookmarks.validateBookmarkSource",
                 "title": "%bookmarks.commands.validateBookmarkSource.title%",
                 "category": "%bookmarks.commands.category.bookmarks%"
+            },
+            {
+                "command": "bookmarks.editTags",
+                "title": "%bookmarks.commands.editTags.title%",
+                "category": "%bookmarks.commands.category.bookmarks%"
+            },
+            {
+                "command": "_bookmarks.editTags",
+                "title": "%bookmarks.commands.editTags.title%",
+                "icon": "$(tag)"
             }
         ],
         "menus": {
@@ -382,6 +394,10 @@
                 },
                 {
                     "command": "_bookmarks.editLabel",
+                    "when": "false"
+                },
+                {
+                    "command": "_bookmarks.editTags",
                     "when": "false"
                 },
                 {
@@ -536,9 +552,19 @@
                     "group": "bookmark@1"
                 },
                 {
+                    "command": "_bookmarks.editTags",
+                    "when": "view == bookmarksExplorer && viewItem == BookmarkNodeBookmark",
+                    "group": "bookmark@1.5"
+                },
+                {
                     "command": "_bookmarks.editLabel",
                     "when": "view == bookmarksExplorer && viewItem == BookmarkNodeBookmark",
                     "group": "inline@1"
+                },
+                {
+                    "command": "_bookmarks.editTags",
+                    "when": "view == bookmarksExplorer && viewItem == BookmarkNodeBookmark",
+                    "group": "inline@1.5"
                 }
             ],
             "extension/context": [

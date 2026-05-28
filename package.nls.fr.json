@@ -108,5 +108,20 @@
     "bookmarks.walkthroughs.workingWithRemotes.title": "Travailler avec des distants",
     "bookmarks.walkthroughs.workingWithRemotes.description": "L’extension prend en charge les scénarios de [développement à distance](https://code.visualstudio.com/docs/remote/remote-overview). Même installée localement, vous pouvez utiliser les signets dans WSL, Containers, SSH et Codespaces.",
     "bookmarks.walkthroughs.customizingAppearance.title": "Personnaliser l’apparence",
-    "bookmarks.walkthroughs.customizingAppearance.description": "Personnalisez la présentation des signets, leur icône, ligne et règle d’aperçu\n[Ouvrir les paramètres - Icône de gouttière](command:workbench.action.openSettings?%5B%22bookmarks.gutterIcon%22%5D)\n[Ouvrir les paramètres - Ligne](command:workbench.action.openSettingsJson?%5B%22workbench.colorCustomizations%22%5D)"
+    "bookmarks.walkthroughs.customizingAppearance.description": "Personnalisez la présentation des signets, leur icône, ligne et règle d’aperçu\n[Ouvrir les paramètres - Icône de gouttière](command:workbench.action.openSettings?%5B%22bookmarks.gutterIcon%22%5D)\n[Ouvrir les paramètres - Ligne](command:workbench.action.openSettingsJson?%5B%22workbench.colorCustomizations%22%5D)",
+    "bookmarks.commands.clearTagFilter.title": "Clear Tag Filter",
+    "bookmarks.commands.editTags.title": "Edit Tags",
+    "bookmarks.commands.export.title": "Export",
+    "bookmarks.commands.selectFilterPreset.title": "Select Filter Preset",
+    "bookmarks.commands.selectTagFilter.title": "Filter by Tags",
+    "bookmarks.commands.setTagFilterExpression.title": "Set Tag Filter Expression",
+    "bookmarks.commands.validateBookmarkSource.title": "Validate Bookmark Sources",
+    "bookmarks.configuration.export.pattern.description": "Specifies the export pattern for bookmarks. Available variables: $file, $line, $column, $label, $content",
+    "bookmarks.configuration.export.pattern.markdownDescription": "Specifies the export pattern for bookmarks. Available variables: `$file`, `$line`, `$column`, `$label`, `$content`",
+    "bookmarks.configuration.label.inline.type.description": "Specifies the visual style of the inline bookmark label.",
+    "bookmarks.configuration.label.inline.type.enumDescriptions.bordered": "Show label with border and transparent/subtle background.",
+    "bookmarks.configuration.label.inline.type.enumDescriptions.inverse": "Show label as a pill with filled background and high-contrast text.",
+    "bookmarks.configuration.label.inline.type.enumDescriptions.none": "Show plain label text with no border or background.",
+    "bookmarks.views.Tags.name": "Tags",
+    "bookmarks.viewsWelcome.bookmarksTags.contents": "No bookmark tags found in the current workspace.\nAdd visibility tags to bookmarks (e.g. from explaining tools) to filter here."
 }

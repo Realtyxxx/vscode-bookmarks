@@ -632,6 +632,44 @@ export async function activate(context: vscode.ExtensionContext) {
         askForBookmarkLabel(index, position, suggestedLabel, false, book);
     });
 
+    vscode.commands.registerCommand("bookmarks.editTags", async () => {
+        if (!vscode.window.activeTextEditor) {
+            vscode.window.showInformationMessage(vscode.l10n.t("Open a file first to edit bookmark tags"));
+            return;
+        }
+
+        if (vscode.window.activeTextEditor.document.uri.scheme === SEARCH_EDITOR_SCHEME) {
+            return;
+        }
+
+        if (!activeController.activeFile) {
+            vscode.window.showInformationMessage(vscode.l10n.t("No bookmark found at the current line"));
+            return;
+        }
+
+        const currentPosition = vscode.window.activeTextEditor.selection.active;
+        const index = indexOfBookmark(activeController.activeFile, currentPosition.line);
+
+        if (index === -1) {
+            vscode.window.showInformationMessage(vscode.l10n.t("No bookmark found at the current line"));
+            return;
+        }
+
+        const bookmark = activeController.activeFile.bookmarks[index];
+        const position: vscode.Position = new vscode.Position(currentPosition.line, currentPosition.character);
+        askForBookmarkTags(index, position, bookmark.tags || [], false, activeController.activeFile);
+    });
+
+    vscode.commands.registerCommand("_bookmarks.editTags", node => {
+        const book: File = activeController.fromUri(node.command.arguments[ 3 ]);
+        const index = indexOfBookmark(book, node.command.arguments[ 1 ] - 1);
+
+        const position: vscode.Position = new vscode.Position(node.command.arguments[ 1 ] - 1,
+            node.command.arguments[ 2 ] - 1);
+        const suggestedTags = book.bookmarks[ index ].tags || [];
+        askForBookmarkTags(index, position, suggestedTags, false, book);
+    });
+
     vscode.commands.registerCommand("bookmarks.clear", () => clear("commandPalette"));
     vscode.commands.registerCommand("bookmarks.clearFromAllFiles", () => clearFromAllFiles());
     vscode.commands.registerCommand("_bookmarks.clearFromAllFiles#sideBar", () => clearFromAllFiles());
@@ -1210,6 +1248,11 @@ export async function activate(context: vscode.ExtensionContext) {
 
     function askForBookmarkLabel(index: number, position: vscode.Position, oldLabel?: string, jumpToPosition?: boolean,
         book?: File) {
+        const b: File = book ? book : activeController.activeFile;
+        const oldBookmark = index >= 0 ? b.bookmarks[index] : undefined;
+        const oldTags = oldBookmark ? (oldBookmark.tags || []) : [];
+        const oldTagsStr = oldTags.join(", ");
+
         const ibo = <vscode.InputBoxOptions>{
             prompt: vscode.l10n.t("Bookmark Label"),
             placeHolder: vscode.l10n.t("Type a label for your bookmark"),
@@ -1224,18 +1267,66 @@ export async function activate(context: vscode.ExtensionContext) {
                 vscode.window.showWarningMessage(vscode.l10n.t("You must define a label for the bookmark."));
                 return;
             }
-            if (index >= 0) {
-                activeController.removeBookmark(index, position.line, book);
-            }
-            activeController.addBookmark(position, bookmarkLabel, book);
 
-            // toggle editing mode
+            const iboTags = <vscode.InputBoxOptions>{
+                prompt: vscode.l10n.t("Bookmark Tags (comma-separated, e.g., 'owner:developer, kind:note')"),
+                placeHolder: vscode.l10n.t("Type tags separated by commas"),
+                value: oldTagsStr
+            };
+            vscode.window.showInputBox(iboTags).then(newTagsStr => {
+                if (typeof newTagsStr === "undefined") {
+                    return;
+                }
+                const tags = newTagsStr.split(",")
+                    .map(t => t.trim())
+                    .filter(t => t.length > 0);
+
+                if (index >= 0) {
+                    activeController.removeBookmark(index, position.line, b);
+                }
+                activeController.addBookmark(position, bookmarkLabel, b, tags);
+
+                // toggle editing mode
+                if (jumpToPosition) {
+                    vscode.window.showTextDocument(vscode.window.activeTextEditor.document, { preview: false, viewColumn: vscode.window.activeTextEditor.viewColumn });
+                }
+                sortBookmarks(b);
+                saveWorkspaceState();
+                updateDecorations();
+            });
+        });
+    }
+
+    function askForBookmarkTags(index: number, position: vscode.Position, oldTags: string[], jumpToPosition?: boolean,
+        book?: File) {
+        const b: File = book ? book : activeController.activeFile;
+        const oldTagsStr = oldTags.join(", ");
+        const ibo = <vscode.InputBoxOptions>{
+            prompt: vscode.l10n.t("Bookmark Tags (comma-separated, e.g., 'owner:developer, kind:note')"),
+            placeHolder: vscode.l10n.t("Type tags separated by commas"),
+            value: oldTagsStr
+        };
+        vscode.window.showInputBox(ibo).then(newTagsStr => {
+            if (typeof newTagsStr === "undefined") {
+                return;
+            }
+            const tags = newTagsStr.split(",")
+                .map(t => t.trim())
+                .filter(t => t.length > 0);
+
+            if (index >= 0) {
+                if (tags.length > 0) {
+                    b.bookmarks[index].tags = tags;
+                } else {
+                    delete b.bookmarks[index].tags;
+                }
+            } else {
+                activeController.addBookmark(position, "", b, tags);
+            }
+
             if (jumpToPosition) {
                 vscode.window.showTextDocument(vscode.window.activeTextEditor.document, { preview: false, viewColumn: vscode.window.activeTextEditor.viewColumn });
             }
-            // sorted
-            /* let itemsSorted = [] =*/
-            const b: File = book ? book : activeController.activeFile;
             sortBookmarks(b);
             saveWorkspaceState();
             updateDecorations();
@@ -1321,9 +1412,14 @@ export async function activate(context: vscode.ExtensionContext) {
 
         // ask label
         let oldLabel = "";
+        let oldTags: string[] = [];
         if (!params && suggestion === "" && selections.length === 1) {
             const index = indexOfBookmark(activeController.activeFile, selections[ 0 ].active.line);
-            oldLabel = index > -1 ? activeController.activeFile.bookmarks[ index ].label : "";
+            if (index > -1) {
+                const bookmark = activeController.activeFile.bookmarks[index];
+                oldLabel = bookmark.label || "";
+                oldTags = bookmark.tags || [];
+            }
             suggestion = oldLabel;
         }
         // let oldLabel: string = "";
@@ -1343,7 +1439,20 @@ export async function activate(context: vscode.ExtensionContext) {
             return;
         }
 
-        if (await activeController.toggle(selections, newLabel)) {
+        const oldTagsStr = oldTags.join(", ");
+        const iboTags = <vscode.InputBoxOptions>{
+            prompt: vscode.l10n.t("Bookmark Tags (comma-separated, e.g., 'owner:developer, kind:note')"),
+            placeHolder: vscode.l10n.t("Type tags separated by commas"),
+            value: oldTagsStr
+        };
+        const newTagsStr = await vscode.window.showInputBox(iboTags);
+        if (typeof newTagsStr === "undefined") { return; }
+
+        const tags = newTagsStr.split(",")
+            .map(t => t.trim())
+            .filter(t => t.length > 0);
+
+        if (await activeController.toggle(selections, newLabel, undefined, tags)) {
             vscode.window.showTextDocument(vscode.window.activeTextEditor.document, { preview: false, viewColumn: vscode.window.activeTextEditor.viewColumn });
         }
 

@@ -12,6 +12,7 @@ import { createFile, File } from "./file";
 import { getFileUri, getRelativePath, uriExists } from "../utils/fs";
 import { clear, getLinePreview, indexOfBookmark } from "./operations";
 import { updateLinesWithBookmarkContext } from "../gutter/editorLineNumberContext";
+import { Bookmark } from "./bookmark";
 
 interface BookmarkAdded {
     file: File;
@@ -256,7 +257,7 @@ export class Controller {
         }
     }
 
-    public async toggle(selections: readonly vscode.Selection[], label?: string, book?: File): Promise<boolean> {
+    public async toggle(selections: readonly vscode.Selection[], label?: string, book?: File, tags?: string[]): Promise<boolean> {
         const b: File = book ? book : this.activeFile;
         const toggleMode = vscode.workspace.getConfiguration("bookmarks").get<string>("multicursor.toggleMode", "allLinesAtOnce");
         let toggleState: ToggleState | undefined;
@@ -284,18 +285,31 @@ export class Controller {
                     if (index > -1) {
                         this.removeBookmark(index, selection.active.line, b);
                     } else { // toggle on -> add
-                        await this.addBookmark(selection.active, label, b);
+                        await this.addBookmark(selection.active, label, b, tags);
                         added = true;
                     }
                 } else {
                     const index = indexOfBookmark(b, selection.active.line);
                     if (toggleState === ToggleState.editLabel) {
                         this.updateLabel(index, selection.active, label);
+                        if (index > -1) {
+                            if (tags && tags.length > 0) {
+                                b.bookmarks[index].tags = tags;
+                            } else {
+                                delete b.bookmarks[index].tags;
+                            }
+                        }
                     } else if (toggleState === ToggleState.off) {
                         this.removeBookmark(index, selection.active.line, b);
                     } else {
                         if (index === -1) {
-                            await this.addBookmark(selection.active, label, b);
+                            await this.addBookmark(selection.active, label, b, tags);
+                        } else {
+                            if (tags && tags.length > 0) {
+                                b.bookmarks[index].tags = tags;
+                            } else {
+                                delete b.bookmarks[index].tags;
+                            }
                         }
                         added = true;
                     }
@@ -306,42 +320,34 @@ export class Controller {
     }
 
 
-    public async addBookmark(position: vscode.Position, label?: string, book?: File): Promise<void> {
+    public async addBookmark(position: vscode.Position, label?: string, book?: File, tags?: string[]): Promise<void> {
         const b: File = book ? book : this.activeFile;
-        if (!label) {
-            b.bookmarks.push({
-                line: position.line,
-                column: position.character,
-                label: ""
-            });
-            let linePreview: string;
-            if (book) {
-                linePreview = await getLinePreview(this.getFileUri(book), position.line);
-            } else {
-                linePreview = vscode.window.activeTextEditor.document.lineAt(position.line).text.trim();
-            }
-
-            this.onDidAddBookmarkEmitter.fire({
-                file: b,
-                line: position.line + 1,
-                column: position.character + 1,
-                linePreview,
-                uri: this.getFileUri(b)
-            });
-        } else {
-            b.bookmarks.push({
-                line: position.line,
-                column: position.character,
-                label
-            });
-            this.onDidAddBookmarkEmitter.fire({
-                file: b,
-                line: position.line + 1,
-                column: position.character + 1,
-                label,
-                uri: this.getFileUri(b)
-            });
+        const bookmarkObj: Bookmark = {
+            line: position.line,
+            column: position.character,
+            label: label || ""
+        };
+        if (tags && tags.length > 0) {
+            bookmarkObj.tags = tags;
         }
+
+        b.bookmarks.push(bookmarkObj);
+
+        let linePreview: string;
+        if (book) {
+            linePreview = await getLinePreview(this.getFileUri(book), position.line);
+        } else {
+            linePreview = vscode.window.activeTextEditor?.document?.lineAt(position.line)?.text?.trim() || "";
+        }
+
+        this.onDidAddBookmarkEmitter.fire({
+            file: b,
+            line: position.line + 1,
+            column: position.character + 1,
+            linePreview,
+            label: label || "",
+            uri: this.getFileUri(b)
+        });
     }
 
     public removeBookmark(index: number, aline: number, book?: File): void {
@@ -480,11 +486,15 @@ export class Controller {
                 }
 
                 for (const bkm of file.bookmarks) {
-                    bookmark.bookmarks.push({
+                    const newBkm: Bookmark = {
                         line: bkm.line,
                         column: bkm.column,
                         label: bkm.label
-                    });
+                    };
+                    if (bkm.tags && bkm.tags.length > 0) {
+                        newBkm.tags = bkm.tags;
+                    }
+                    bookmark.bookmarks.push(newBkm);
                 }
                 this.files.push(bookmark);
             }
@@ -518,11 +528,17 @@ export class Controller {
         const newController: Controller = new Controller(this.workspaceFolder);
         newController.files = JSON.parse(JSON.stringify(this.files))
             .map((file: File) => {
-                file.bookmarks = file.bookmarks.filter(bookmark => !bookmark.sourceId).map(bookmark => ({
-                    line: bookmark.line,
-                    column: bookmark.column,
-                    label: bookmark.label
-                }));
+                file.bookmarks = file.bookmarks.filter(bookmark => !bookmark.sourceId).map(bookmark => {
+                    const mapped: Bookmark = {
+                        line: bookmark.line,
+                        column: bookmark.column,
+                        label: bookmark.label
+                    };
+                    if (bookmark.tags && bookmark.tags.length > 0) {
+                        mapped.tags = bookmark.tags;
+                    }
+                    return mapped;
+                });
                 return file;
             })
             .filter(canBeSaved);

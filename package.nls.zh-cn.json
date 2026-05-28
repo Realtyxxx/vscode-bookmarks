@@ -107,5 +107,21 @@
     "bookmarks.walkthroughs.workingWithRemotes.title": "兼容 VS Code 远程开发",
     "bookmarks.walkthroughs.workingWithRemotes.description": "本扩展完全兼容 [远程开发](https://code.visualstudio.com/docs/remote/remote-overview)。只需要在本地编辑器中安装，便能够在 WSL、Containers、SSH 或是 Codespaces 中正常使用书签功能。",
     "bookmarks.walkthroughs.customizingAppearance.title": "自定义外观",
-    "bookmarks.walkthroughs.customizingAppearance.description": "你可以自定义书签在编辑器中的呈现方式，例如书签标记使用的图标，或是概览标尺（Overview Ruler）中书签标记的颜色。\n[Open Settings - Gutter Icon](command:workbench.action.openSettings?%5B%22bookmarks.gutterIcon%22%5D)\n[Open Settings - Line](command:workbench.action.openSettingsJson?%5B%22workbench.colorCustomizations%22%5D)"
+    "bookmarks.walkthroughs.customizingAppearance.description": "你可以自定义书签在编辑器中的呈现方式，例如书签标记使用的图标，或是概览标尺（Overview Ruler）中书签标记的颜色。\n[Open Settings - Gutter Icon](command:workbench.action.openSettings?%5B%22bookmarks.gutterIcon%22%5D)\n[Open Settings - Line](command:workbench.action.openSettingsJson?%5B%22workbench.colorCustomizations%22%5D)",
+    "bookmarks.commands.clearTagFilter.title": "Clear Tag Filter",
+    "bookmarks.commands.editTags.title": "编辑 Tag",
+    "bookmarks.commands.export.title": "Export",
+    "bookmarks.commands.openSideBar.title": "Open Side Bar",
+    "bookmarks.commands.selectFilterPreset.title": "Select Filter Preset",
+    "bookmarks.commands.selectTagFilter.title": "Filter by Tags",
+    "bookmarks.commands.setTagFilterExpression.title": "Set Tag Filter Expression",
+    "bookmarks.commands.validateBookmarkSource.title": "Validate Bookmark Sources",
+    "bookmarks.configuration.export.pattern.description": "Specifies the export pattern for bookmarks. Available variables: $file, $line, $column, $label, $content",
+    "bookmarks.configuration.export.pattern.markdownDescription": "Specifies the export pattern for bookmarks. Available variables: `$file`, `$line`, `$column`, `$label`, `$content`",
+    "bookmarks.configuration.overviewRulerLane.description": "Specifies the lane in the overview ruler where the bookmarked line will be shown",
+    "bookmarks.configuration.overviewRulerLane.enumDescriptions.center": "Show the bookmarked line in the center lane of the overview ruler",
+    "bookmarks.configuration.overviewRulerLane.enumDescriptions.full": "Show the bookmarked line in the full height of the overview ruler",
+    "bookmarks.configuration.overviewRulerLane.enumDescriptions.left": "Show the bookmarked line in the left lane of the overview ruler",
+    "bookmarks.configuration.overviewRulerLane.enumDescriptions.none": "Don't show the bookmarked line in the overview ruler",
+    "bookmarks.configuration.overviewRulerLane.enumDescriptions.right": "Show the bookmarked line in the right lane of the overview ruler"
 }
