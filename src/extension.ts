@@ -18,6 +18,7 @@ import { getProjectBookmarksUri, getProjectBookmarkSourcesPattern, isProjectBook
 import { pickController } from "./quickpick/controllerPicker";
 import { expandSelectionToNextBookmark, selectBookmarkedLines, shrinkSelection } from "./selections";
 import { BookmarksExplorer } from "./sidebar/bookmarkProvider";
+import { BookmarksTagsExplorer } from "./sidebar/tagFilterView";
 import { parsePosition, Point } from "./sidebar/parser";
 import { Sticky } from "./sticky/stickyLegacy";
 import { updateStickyBookmarks } from "./sticky/sticky";
@@ -176,6 +177,9 @@ export async function activate(context: vscode.ExtensionContext) {
                             }
                         }
                         bookmarkExplorer.updateControllers(controllers);
+                        if (bookmarkTagsExplorer) {
+                            bookmarkTagsExplorer.updateControllers(controllers);
+                        }
                         if (vscode.window.activeTextEditor) {
                             getActiveController(vscode.window.activeTextEditor.document);
                             activeController.addFile(vscode.window.activeTextEditor.document.uri);
@@ -265,8 +269,18 @@ export async function activate(context: vscode.ExtensionContext) {
 
     const debouncedUpdateStatusBar = debounce(updateStatusBar, 100);
 
+    const bookmarkTagsExplorer = new BookmarksTagsExplorer(
+        controllers,
+        bookmarkExplorer,
+        () => {
+            debouncedUpdateStatusBar();
+        }
+    );
+    context.subscriptions.push(vscode.window.registerTreeDataProvider("bookmarksTags", bookmarkTagsExplorer.getProvider()));
+
     const debouncedRefresh = debounce(() => {
         bookmarkProvider.refresh();
+        bookmarkTagsExplorer.getProvider().refresh();
     }, 100);
 
     context.subscriptions.push({
@@ -289,6 +303,9 @@ export async function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(async () => {
         await loadWorkspaceState();
         bookmarkExplorer.updateControllers(controllers);
+        if (bookmarkTagsExplorer) {
+            bookmarkTagsExplorer.updateControllers(controllers);
+        }
         setupProjectBookmarksWatchers();
         if (vscode.window.activeTextEditor) {
             getActiveController(vscode.window.activeTextEditor.document);

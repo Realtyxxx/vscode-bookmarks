@@ -5,7 +5,7 @@
     "version": "15.0.0",
     "publisher": "realtyxxx",
     "engines": {
-        "vscode": "^1.78.0"
+        "vscode": "^1.80.0"
     },
     "categories": [
         "Other"
@@ -103,6 +103,11 @@
                     "name": "%bookmarks.views.Explorer.name%"
                 },
                 {
+                    "id": "bookmarksTags",
+                    "name": "%bookmarks.views.Tags.name%",
+                    "visibility": "visible"
+                },
+                {
                     "id": "bookmarksHelpAndFeedback",
                     "name": "%bookmarks.views.HelpAndFeedback.name%",
                     "visibility": "collapsed"
@@ -124,6 +129,11 @@
                 "view": "bookmarksExplorer",
                 "contents": "%bookmarks.viewsWelcome.bookmarksExplorer.contents.whenHasFileOpen%",
                 "when": "workbenchState != empty && editorIsOpen && !bookmarks.isHidingWelcome"
+            },
+            {
+                "view": "bookmarksTags",
+                "contents": "%bookmarks.viewsWelcome.bookmarksTags.contents%",
+                "when": "true"
             }
         ],
         "commands": [
@@ -1023,7 +1033,7 @@
         "@types/glob": "^8.1.0",
         "@types/mocha": "^10.0.0",
         "@types/node": "^22.18.10",
-        "@types/vscode": "^1.78.0",
+        "@types/vscode": "1.80.0",
         "@typescript-eslint/eslint-plugin": "^6.21.0",
         "@typescript-eslint/parser": "^6.21.0",
         "@vscode/test-electron": "^2.5.2",

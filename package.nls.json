@@ -1,7 +1,9 @@
 {
     "bookmarks.activitybar.title": "Bookmarks",
     "bookmarks.views.Explorer.name": "Explorer",
+    "bookmarks.views.Tags.name": "Tags",
     "bookmarks.views.HelpAndFeedback.name": "Help and Feedback",
+    "bookmarks.viewsWelcome.bookmarksTags.contents": "No bookmark tags found in the current workspace.\nAdd visibility tags to bookmarks (e.g. from explaining tools) to filter here.",
     "bookmarks.viewsWelcome.bookmarksExplorer.contents.whenEmpty": "In order to use Bookmarks, you have to open a folder or workspace first.\n[Open a Folder](command:_bookmarks.openFolderWelcome)\n[Open a Workspace](command:workbench.action.openWorkspace)\n[Set Tag Filter Expression](command:bookmarks.setTagFilterExpression)\nTo learn more about how to use Bookmarks in VS Code [read the docs](http://github.com/alefragnani/vscode-bookmarks/#bookmarks).",
     "bookmarks.viewsWelcome.bookmarksExplorer.contents.whenNoFileOpen": "No bookmarks yet.\nIn order to use Bookmarks, you have to open a file in the editor.\n[Open a File](command:workbench.action.quickOpen)\n[Set Tag Filter Expression](command:bookmarks.setTagFilterExpression)\nTo learn more about how to use Bookmarks in VS Code [read the docs](http://github.com/alefragnani/vscode-bookmarks/#bookmarks).",
     "bookmarks.viewsWelcome.bookmarksExplorer.contents.whenHasFileOpen": "No bookmarks yet.\nIn order to use Bookmarks, place the cursor in any location in the file and run the command:\n[Bookmarks: Toggle](command:bookmarks.toggle)\n[Set Tag Filter Expression](command:bookmarks.setTagFilterExpression)\nTo learn more about how to use Bookmarks in VS Code [read the docs](http://github.com/alefragnani/vscode-bookmarks/#bookmarks).",
