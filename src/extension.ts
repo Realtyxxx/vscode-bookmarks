@@ -31,7 +31,19 @@ import { registerValidateBookmarkSource } from "./commands/validateBookmarkSourc
 import { registerHelpAndFeedbackView } from "./sidebar/helpAndFeedbackView";
 import { registerWhatsNew } from "./whats-new/commands";
 import { ViewAs } from "./sidebar/nodes";
-import { collectSidebarFilterTags, getSidebarTagFilter, setSidebarTagFilter } from "./sidebar/tagFilter";
+import {
+    collectSidebarFilterTags,
+    countFilteredBookmarks,
+    filterBookmarkFiles,
+    filteredBookmarksForQuery,
+    getSidebarTagFilter,
+    getSidebarTagFilterExpression,
+    getSidebarTagFilterQuery,
+    hasActiveSidebarTagFilter,
+    isValidTagFilterExpression,
+    setSidebarTagFilter,
+    setSidebarTagFilterExpression
+} from "./sidebar/tagFilter";
 import { loadSidebarFilterPresets } from "./sidebar/filterPresets";
 import { Selection } from "vscode";
 import { EditorLineNumberContextParams, updateLinesWithBookmarkContext } from "./gutter/editorLineNumberContext";
@@ -242,12 +254,7 @@ export async function activate(context: vscode.ExtensionContext) {
         if (!statusBarItem) {
             return;
         }
-        let totalBookmarks = 0;
-        for (const controller of controllers) {
-            for (const file of controller.files) {
-                totalBookmarks += file.bookmarks.length;
-            }
-        }
+        const totalBookmarks = countFilteredBookmarks(controllers, getSidebarTagFilterQuery());
         if (totalBookmarks === 0) {
             statusBarItem.hide();
         } else {
@@ -318,6 +325,7 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("_bookmarks.viewAsTree#sideBar", () => toggleViewAs(ViewAs.VIEW_AS_TREE));
     vscode.commands.registerCommand("_bookmarks.viewAsList#sideBar", () => toggleViewAs(ViewAs.VIEW_AS_LIST));
     vscode.commands.registerCommand("bookmarks.selectTagFilter", () => selectSidebarTagFilter());
+    vscode.commands.registerCommand("bookmarks.setTagFilterExpression", () => setSidebarTagFilterExpressionCommand());
     vscode.commands.registerCommand("bookmarks.clearTagFilter", () => clearSidebarTagFilter());
     vscode.commands.registerCommand("bookmarks.selectFilterPreset", () => selectSidebarFilterPreset());
     function toggleViewAs(view: ViewAs) {
@@ -331,8 +339,7 @@ export async function activate(context: vscode.ExtensionContext) {
     }
 
     async function updateSidebarTagFilterContext(): Promise<void> {
-        const selectedTags = getSidebarTagFilter();
-        await vscode.commands.executeCommand("setContext", "bookmarks.hasTagFilter", selectedTags.length > 0);
+        await vscode.commands.executeCommand("setContext", "bookmarks.hasTagFilter", hasActiveSidebarTagFilter());
     }
 
     async function selectSidebarTagFilter(): Promise<void> {
@@ -355,6 +362,26 @@ export async function activate(context: vscode.ExtensionContext) {
         }
 
         await setSidebarTagFilter(selections.map(selection => selection.label));
+        await updateSidebarTagFilterContext();
+        debouncedRefresh();
+        bookmarkExplorer.updateBadge();
+        debouncedUpdateStatusBar();
+    }
+
+    async function setSidebarTagFilterExpressionCommand(): Promise<void> {
+        const expression = await vscode.window.showInputBox({
+            placeHolder: vscode.l10n.t("owner:agent AND (kind:api OR kind:risk) AND NOT detail:summary"),
+            prompt: vscode.l10n.t("Enter a bookmark tag filter expression using AND, OR, NOT, and parentheses."),
+            value: getSidebarTagFilterExpression(),
+            validateInput: value => isValidTagFilterExpression(value)
+                ? undefined
+                : vscode.l10n.t("Invalid tag filter expression")
+        });
+        if (typeof expression === "undefined") {
+            return;
+        }
+
+        await setSidebarTagFilterExpression(expression);
         await updateSidebarTagFilterContext();
         debouncedRefresh();
         bookmarkExplorer.updateBadge();
@@ -761,21 +788,23 @@ export async function activate(context: vscode.ExtensionContext) {
             return;
         }
 
+        const visibleBookmarks = filteredBookmarksForQuery(activeController.activeFile, getSidebarTagFilterQuery());
+
         // no bookmark
-        if (activeController.activeFile.bookmarks.length === 0) {
+        if (visibleBookmarks.length === 0) {
             vscode.window.showInformationMessage(vscode.l10n.t("No Bookmarks found"));
             return;
         }
 
         // push the items
         const items: vscode.QuickPickItem[] = [];
-        for (let index = 0; index < activeController.activeFile.bookmarks.length; index++) {
+        for (let index = 0; index < visibleBookmarks.length; index++) {
 
-            const bookmarkLine = activeController.activeFile.bookmarks[ index ].line + 1;
-            const bookmarkColumn = activeController.activeFile.bookmarks[ index ].column + 1;
+            const bookmarkLine = visibleBookmarks[ index ].line + 1;
+            const bookmarkColumn = visibleBookmarks[ index ].column + 1;
             const lineText = vscode.window.activeTextEditor.document.lineAt(bookmarkLine - 1).text.trim();
 
-            if (activeController.activeFile.bookmarks[ index ].label === "") {
+            if (visibleBookmarks[ index ].label === "") {
                 items.push({
                     description: "(Ln " + bookmarkLine.toString() + ", Col " +
                         bookmarkColumn.toString() + ")", label: lineText
@@ -784,7 +813,7 @@ export async function activate(context: vscode.ExtensionContext) {
                 items.push({
                     description: "(Ln " + bookmarkLine.toString() + ", Col " +
                         bookmarkColumn.toString() + ")",
-                    label: codicons.tag + " " + activeController.activeFile.bookmarks[ index ].label
+                    label: codicons.tag + " " + visibleBookmarks[ index ].label
                 });
             }
         }
@@ -905,8 +934,10 @@ export async function activate(context: vscode.ExtensionContext) {
             return;
         }
 
+        const visibleFiles = filterBookmarkFiles(controller.files, getSidebarTagFilterQuery());
+
         // no bookmark
-        if (!controller.hasAnyBookmark()) {
+        if (visibleFiles.length === 0) {
             vscode.window.showInformationMessage(vscode.l10n.t("No Bookmarks found"));
             return;
         }
@@ -917,7 +948,7 @@ export async function activate(context: vscode.ExtensionContext) {
         const promisses = [];
         const currentPosition: Position = vscode.window.activeTextEditor?.selection.active;
 
-        for (const bookmark of controller.files) {
+        for (const bookmark of visibleFiles) {
             const pp = listBookmarks(bookmark, controller.workspaceFolder);
             promisses.push(pp);
         }

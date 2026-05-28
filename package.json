@@ -58,6 +58,7 @@
         "onCommand:_bookmarks.search#sideBar",
         "onCommand:bookmarks.refresh",
         "onCommand:bookmarks.selectTagFilter",
+        "onCommand:bookmarks.setTagFilterExpression",
         "onCommand:bookmarks.clearTagFilter",
         "onCommand:bookmarks.selectFilterPreset",
         "onCommand:_bookmarks.viewAsTree#sideBar",
@@ -196,6 +197,12 @@
                 "title": "%bookmarks.commands.selectTagFilter.title%",
                 "category": "%bookmarks.commands.category.bookmarks%",
                 "icon": "$(filter)"
+            },
+            {
+                "command": "bookmarks.setTagFilterExpression",
+                "title": "%bookmarks.commands.setTagFilterExpression.title%",
+                "category": "%bookmarks.commands.category.bookmarks%",
+                "icon": "$(symbol-operator)"
             },
             {
                 "command": "bookmarks.clearTagFilter",
@@ -441,6 +448,11 @@
                     "command": "bookmarks.selectTagFilter",
                     "when": "view == bookmarksExplorer",
                     "group": "navigation@8"
+                },
+                {
+                    "command": "bookmarks.setTagFilterExpression",
+                    "when": "view == bookmarksExplorer",
+                    "group": "navigation@8.25"
                 },
                 {
                     "command": "bookmarks.selectFilterPreset",

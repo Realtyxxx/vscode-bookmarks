@@ -16,11 +16,28 @@ import { WorkspaceNode } from "./workspaceNode";
 import { MANUAL_BOOKMARK_SOURCE, SourceNode } from "./sourceNode";
 import { BookmarkNodeKind } from "./nodes";
 import { BadgeConfig } from "../core/constants";
-import { countFilteredBookmarks, countFilteredFiles, filteredBookmarks, getSidebarTagFilter, withFilteredBookmarks } from "./tagFilter";
+import { countFilteredBookmarks, countFilteredFiles, filteredBookmarksForQuery, getSidebarTagFilterQuery, TagFilterQuery, withFilteredBookmarksForQuery } from "./tagFilter";
 import { File } from "../core/file";
 import { Bookmark } from "../core/bookmark";
 
-type SidebarNode = BookmarkNode | WorkspaceNode | FileNode | SourceNode;
+type SidebarNode = BookmarkNode | WorkspaceNode | FileNode | SourceNode | TagFilterActionNode;
+
+class TagFilterActionNode extends vscode.TreeItem {
+
+    public readonly kind = BookmarkNodeKind.NODE_TAG_FILTER_ACTION;
+
+    constructor(tagQuery: TagFilterQuery) {
+        super(vscode.l10n.t("Tag Filter"), vscode.TreeItemCollapsibleState.None);
+
+        this.description = tagFilterDescription(tagQuery);
+        this.iconPath = new vscode.ThemeIcon("symbol-operator");
+        this.contextValue = "BookmarkNodeTagFilterAction";
+        this.command = {
+            command: "bookmarks.setTagFilterExpression",
+            title: vscode.l10n.t("Set Tag Filter Expression")
+        };
+    }
+}
 
 export class BookmarkProvider implements vscode.TreeDataProvider<SidebarNode> {
 
@@ -185,15 +202,16 @@ export class BookmarkProvider implements vscode.TreeDataProvider<SidebarNode> {
     }
 
     // very much based in `listFromAllFiles` command
-    public getChildren(element?: FileNode | WorkspaceNode | SourceNode): Thenable<BookmarkNode[] | WorkspaceNode[] | FileNode[] | SourceNode[]> {
+    public getChildren(element?: SidebarNode): Thenable<SidebarNode[]> {
 
         // no bookmark
         // let totalBookmarkCount = 0;
 
-        const selectedTags = getSidebarTagFilter();
+        const tagQuery = getSidebarTagFilterQuery();
+        const tagFilterActionNode = new TagFilterActionNode(tagQuery);
         let someFileHasBookmark: boolean;
         for (const controller of this.controllers) {
-            someFileHasBookmark = controller.files.some(file => filteredBookmarks(file, selectedTags).length > 0);
+            someFileHasBookmark = controller.files.some(file => filteredBookmarksForQuery(file, tagQuery).length > 0);
             if (someFileHasBookmark) { break; }
         }
 
@@ -209,7 +227,7 @@ export class BookmarkProvider implements vscode.TreeDataProvider<SidebarNode> {
 
                 if (element.kind === BookmarkNodeKind.NODE_WORKSPACE_FOLDER) {
                     const ne = <WorkspaceNode>element;
-                    resolve(sourceNodesForControllers([ ne.controller ], selectedTags, this.collapsibleState));
+                    resolve(sourceNodesForControllers([ ne.controller ], tagQuery, this.collapsibleState));
                     return;
                 }
 
@@ -218,7 +236,7 @@ export class BookmarkProvider implements vscode.TreeDataProvider<SidebarNode> {
                     const sourceNode = <SourceNode>element;
                     for (const controller of sourceNode.controllers) {
                         for (const file of controller.files) {
-                            const pp = listBookmarks(withFilteredAndSourceBookmarks(file, selectedTags, sourceNode.sourceId), controller.workspaceFolder);
+                            const pp = listBookmarks(withFilteredAndSourceBookmarks(file, tagQuery, sourceNode.sourceId), controller.workspaceFolder);
                             promisses.push(pp);
                         }
                     }
@@ -232,7 +250,7 @@ export class BookmarkProvider implements vscode.TreeDataProvider<SidebarNode> {
                                 for (const bb of controller.files) {
 
                                     // this bookmark has bookmarks?
-                                    const visibleBookmarks = filteredAndSourceBookmarks(bb, selectedTags, sourceNode.sourceId);
+                                    const visibleBookmarks = filteredAndSourceBookmarks(bb, tagQuery, sourceNode.sourceId);
                                     if (visibleBookmarks.length > 0) {
 
                                         const books: BookmarkPreview[] = [];
@@ -305,12 +323,12 @@ export class BookmarkProvider implements vscode.TreeDataProvider<SidebarNode> {
                             this.collapsibleState, BookmarkNodeKind.NODE_WORKSPACE_FOLDER, [], controller);
                         workspaces.push(wn);
                     }
-                    resolve(workspaces);
+                    resolve([ tagFilterActionNode, ...workspaces ]);
                     return;
                 }
 
                 if (!viewAsList) {
-                    resolve(sourceNodesForControllers(this.controllers, selectedTags, this.collapsibleState));
+                    resolve([ tagFilterActionNode, ...sourceNodesForControllers(this.controllers, tagQuery, this.collapsibleState) ]);
                     return;
                 }
 
@@ -320,7 +338,7 @@ export class BookmarkProvider implements vscode.TreeDataProvider<SidebarNode> {
                 // get all files, from all controllers/workspaces
                 for (const controller of this.controllers) {
                     for (const file of controller.files) {
-                        const pp = listBookmarks(withFilteredBookmarks(file, selectedTags), controller.workspaceFolder);
+                        const pp = listBookmarks(withFilteredBookmarksForQuery(file, tagQuery), controller.workspaceFolder);
                         promisses.push(pp);
                     }
                 }
@@ -335,7 +353,7 @@ export class BookmarkProvider implements vscode.TreeDataProvider<SidebarNode> {
                             for (const bb of controller.files) {
 
                                 // this bookmark has bookmarks?
-                                const visibleBookmarks = filteredBookmarks(bb, selectedTags);
+                                const visibleBookmarks = filteredBookmarksForQuery(bb, tagQuery);
                                 if (visibleBookmarks.length > 0) {
 
                                     const books: BookmarkPreview[] = [];
@@ -383,11 +401,12 @@ export class BookmarkProvider implements vscode.TreeDataProvider<SidebarNode> {
                                     }));
                                 }
                             });
-                            resolve(bookmarkNodes);
+                            resolve([ tagFilterActionNode, ...bookmarkNodes ]);
+                            return;
                         }
 
                         // viewAsTree returns FileNode[]
-                        resolve(lll);
+                        resolve([ tagFilterActionNode, ...lll ]);
                     }
                 );
             }
@@ -402,26 +421,36 @@ function removeRelativePathFromFile(aPath: string): string {
     return dirname;
 }
 
+function tagFilterDescription(tagQuery: TagFilterQuery): string {
+    const expression = tagQuery.expression?.trim();
+    if (expression) {
+        return expression;
+    }
+
+    const tags = tagQuery.selectedTags ?? [];
+    return tags.length > 0 ? tags.join(", ") : "AND / OR / NOT";
+}
+
 function bookmarkSource(bookmark: Bookmark): string {
     return bookmark.sourceId && bookmark.sourceId.length > 0 ? bookmark.sourceId : MANUAL_BOOKMARK_SOURCE;
 }
 
-function filteredAndSourceBookmarks(file: File, selectedTags: readonly string[], sourceId: string): Bookmark[] {
-    return filteredBookmarks(file, selectedTags).filter(bookmark => bookmarkSource(bookmark) === sourceId);
+function filteredAndSourceBookmarks(file: File, tagQuery: TagFilterQuery, sourceId: string): Bookmark[] {
+    return filteredBookmarksForQuery(file, tagQuery).filter(bookmark => bookmarkSource(bookmark) === sourceId);
 }
 
-function withFilteredAndSourceBookmarks(file: File, selectedTags: readonly string[], sourceId: string): File {
+function withFilteredAndSourceBookmarks(file: File, tagQuery: TagFilterQuery, sourceId: string): File {
     return {
         ...file,
-        bookmarks: filteredAndSourceBookmarks(file, selectedTags, sourceId)
+        bookmarks: filteredAndSourceBookmarks(file, tagQuery, sourceId)
     };
 }
 
-function sourceNodesForControllers(controllers: readonly Controller[], selectedTags: readonly string[], collapsibleState: vscode.TreeItemCollapsibleState): SourceNode[] {
+function sourceNodesForControllers(controllers: readonly Controller[], tagQuery: TagFilterQuery, collapsibleState: vscode.TreeItemCollapsibleState): SourceNode[] {
     const sourceIds = new Set<string>();
     for (const controller of controllers) {
         for (const file of controller.files) {
-            for (const bookmark of filteredBookmarks(file, selectedTags)) {
+            for (const bookmark of filteredBookmarksForQuery(file, tagQuery)) {
                 sourceIds.add(bookmarkSource(bookmark));
             }
         }
@@ -497,7 +526,7 @@ export class BookmarksExplorer {
     }
 
     private updateBadgeAllFiles() {
-        const total = countFilteredBookmarks(this.controllers, getSidebarTagFilter());
+        const total = countFilteredBookmarks(this.controllers, getSidebarTagFilterQuery());
 
         const badgeTooltip = total === 0
             ? ""
@@ -509,7 +538,7 @@ export class BookmarksExplorer {
     }
 
     private updateBadgePerFile() {
-        const total = countFilteredFiles(this.controllers, getSidebarTagFilter());
+        const total = countFilteredFiles(this.controllers, getSidebarTagFilterQuery());
 
         const badgeTooltip = total === 0
             ? ""

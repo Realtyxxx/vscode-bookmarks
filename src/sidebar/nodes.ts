@@ -3,6 +3,6 @@
 *  Licensed under the GPLv3 License. See License.md in the project root for license information.
 *--------------------------------------------------------------------------------------------*/
 
-export enum BookmarkNodeKind { NODE_FILE, NODE_BOOKMARK, NODE_WORKSPACE_FOLDER, NODE_SOURCE }
+export enum BookmarkNodeKind { NODE_FILE, NODE_BOOKMARK, NODE_WORKSPACE_FOLDER, NODE_SOURCE, NODE_TAG_FILTER_ACTION }
 
 export enum ViewAs { VIEW_AS_TREE, VIEW_AS_LIST }
