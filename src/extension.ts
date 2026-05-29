@@ -19,6 +19,8 @@ import { pickController } from "./quickpick/controllerPicker";
 import { expandSelectionToNextBookmark, selectBookmarkedLines, shrinkSelection } from "./selections";
 import { BookmarksExplorer } from "./sidebar/bookmarkProvider";
 import { BookmarksTagsExplorer } from "./sidebar/tagFilterView";
+import { BookmarksSourcesExplorer, SourceGroupNode } from "./sidebar/sourcesView";
+import { bookmarkValidationResults } from "./storage/workspaceState";
 import { parsePosition, Point } from "./sidebar/parser";
 import { Sticky } from "./sticky/stickyLegacy";
 import { updateStickyBookmarks } from "./sticky/sticky";
@@ -180,6 +182,9 @@ export async function activate(context: vscode.ExtensionContext) {
                         if (bookmarkTagsExplorer) {
                             bookmarkTagsExplorer.updateControllers(controllers);
                         }
+                        if (bookmarkSourcesExplorer) {
+                            bookmarkSourcesExplorer.updateControllers(controllers);
+                        }
                         if (vscode.window.activeTextEditor) {
                             getActiveController(vscode.window.activeTextEditor.document);
                             activeController.addFile(vscode.window.activeTextEditor.document.uri);
@@ -274,13 +279,24 @@ export async function activate(context: vscode.ExtensionContext) {
         bookmarkExplorer,
         () => {
             debouncedUpdateStatusBar();
+            updateDecorations();
         }
     );
-    context.subscriptions.push(vscode.window.registerTreeDataProvider("bookmarksTags", bookmarkTagsExplorer.getProvider()));
+
+    const bookmarkSourcesExplorer = new BookmarksSourcesExplorer(
+        controllers,
+        bookmarkExplorer,
+        () => {
+            debouncedUpdateStatusBar();
+            updateDecorations();
+        }
+    );
 
     const debouncedRefresh = debounce(() => {
         bookmarkProvider.refresh();
         bookmarkTagsExplorer.getProvider().refresh();
+        bookmarkSourcesExplorer.getProvider().refresh();
+        updateDecorations();
     }, 100);
 
     context.subscriptions.push({
@@ -305,6 +321,9 @@ export async function activate(context: vscode.ExtensionContext) {
         bookmarkExplorer.updateControllers(controllers);
         if (bookmarkTagsExplorer) {
             bookmarkTagsExplorer.updateControllers(controllers);
+        }
+        if (bookmarkSourcesExplorer) {
+            bookmarkSourcesExplorer.updateControllers(controllers);
         }
         setupProjectBookmarksWatchers();
         if (vscode.window.activeTextEditor) {
@@ -610,6 +629,7 @@ export async function activate(context: vscode.ExtensionContext) {
         bookmarkExplorer.updateBadge();
         debouncedUpdateStatusBar();
         void updateSidebarTagFilterContext();
+        updateDecorations();
     }
 
     vscode.commands.registerCommand("_bookmarks.clearFromFile", async node => {
@@ -707,6 +727,51 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("bookmarks.jumpToPrevious", () => jumpToNext(Directions.Backward));
     vscode.commands.registerCommand("bookmarks.list", () => list());
     vscode.commands.registerCommand("bookmarks.listFromAllFiles", () => listFromAllFiles());
+
+    vscode.commands.registerCommand("bookmarks.reloadSource", async (node?: SourceGroupNode) => {
+        if (!node || node.sourceId === "manual") {
+            return;
+        }
+
+        for (const workspaceFolder of vscode.workspace.workspaceFolders || []) {
+            const fileUri = vscode.Uri.joinPath(workspaceFolder.uri, ".vscode", "bookmarks.d", `${node.sourceId}.json`);
+            try {
+                await vscode.workspace.fs.stat(fileUri);
+                await reloadProjectBookmarks(workspaceFolder, fileUri);
+                bookmarkSourcesExplorer.getProvider().refresh();
+                vscode.window.showInformationMessage(vscode.l10n.t("Source {0} reloaded.", node.sourceId));
+                break;
+            } catch {
+                // Ignore and try next folder
+            }
+        }
+    });
+
+    vscode.commands.registerCommand("bookmarks.validateSource", async (node?: SourceGroupNode) => {
+        if (!node || node.sourceId === "manual") {
+            return;
+        }
+
+        for (const workspaceFolder of vscode.workspace.workspaceFolders || []) {
+            const fileUri = vscode.Uri.joinPath(workspaceFolder.uri, ".vscode", "bookmarks.d", `${node.sourceId}.json`);
+            try {
+                await vscode.workspace.fs.stat(fileUri);
+                await reloadProjectBookmarks(workspaceFolder, fileUri);
+                const validation = bookmarkValidationResults.get(node.sourceId);
+                if (validation) {
+                    if (validation.ok) {
+                        vscode.window.showInformationMessage(vscode.l10n.t("Source {0} is valid! ({1} bookmarks)", node.sourceId, validation.summary.bookmarks));
+                    } else {
+                        vscode.window.showWarningMessage(vscode.l10n.t("Source {0} has {1} errors, {2} warnings.", node.sourceId, validation.errors.length, validation.warnings.length));
+                    }
+                }
+                bookmarkSourcesExplorer.getProvider().refresh();
+                break;
+            } catch {
+                // Ignore and try next folder
+            }
+        }
+    });
 
     function getActiveController(document: TextDocument): void {
         // system files don't have workspace, so use the first one [0]

@@ -37,7 +37,7 @@ suite('Bookmark Identity Suite', () => {
             path: 'src/example.ts',
             bookmarks: [
                 { line: 8, column: 0, label: 'imported label', sourceId: 'explain-code', tags: [ 'owner:agent' ] },
-                { line: 8, column: 0, label: 'manual label', tags: [ 'owner:manual' ] }
+                { line: 8, column: 0, label: 'manual label', tags: [ 'owner:human' ] }
             ]
         };
 
@@ -45,7 +45,7 @@ suite('Bookmark Identity Suite', () => {
 
         assert.equal(index, 1);
         assert.equal(file.bookmarks[ index ].label, 'manual label');
-        assert.deepEqual(file.bookmarks[ index ].tags, [ 'owner:manual' ]);
+        assert.deepEqual(file.bookmarks[ index ].tags, [ 'owner:human' ]);
     });
 
     test('controller removal ignores imported bookmarks and invalid indexes', () => {
@@ -78,7 +78,7 @@ suite('Bookmark Identity Suite', () => {
                 path: '/tmp/example.ts',
                 bookmarks: [
                     { line: 0, column: 0, label: 'agent', sourceId: 'explain-code', tags: [ 'owner:agent' ] },
-                    { line: 1, column: 0, label: 'manual', tags: [ 'owner:manual' ] }
+                    { line: 1, column: 0, label: 'manual', tags: [ 'owner:human' ] }
                 ]
             }
         ];
@@ -87,7 +87,7 @@ suite('Bookmark Identity Suite', () => {
 
         assert.equal(zipped.files.length, 1);
         assert.deepEqual(zipped.files[ 0 ].bookmarks, [
-            { line: 1, column: 0, label: 'manual', tags: [ 'owner:manual' ] }
+            { line: 1, column: 0, label: 'manual', tags: [ 'owner:human' ] }
         ]);
     });
 });

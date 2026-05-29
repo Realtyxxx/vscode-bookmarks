@@ -1,7 +1,7 @@
 /*---------------------------------------------------------------------------------------------
-*  Copyright (c) Alessandro Fragnani. All rights reserved.
-*  Licensed under the GPLv3 License. See License.md in the project root for license information.
-*--------------------------------------------------------------------------------------------*/
+ *  Copyright (c) Alessandro Fragnani. All rights reserved.
+ *  Licensed under the GPLv3 License. See License.md in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
 
 import { Bookmark } from "../core/bookmark";
 import { Controller } from "../core/controller";
@@ -10,30 +10,42 @@ import { Container } from "../core/container";
 
 const SIDEBAR_TAG_FILTER_KEY = "bookmarks.sidebar.selectedTags";
 const SIDEBAR_TAG_FILTER_EXPRESSION_KEY = "bookmarks.sidebar.tagExpression";
+const SIDEBAR_HIDDEN_SOURCES_KEY = "bookmarks.sidebar.hiddenSources";
 
 type TagExpressionNode =
-    | { type: "tag"; tag: string }
-    | { type: "and"; left: TagExpressionNode; right: TagExpressionNode }
-    | { type: "or"; left: TagExpressionNode; right: TagExpressionNode }
-    | { type: "not"; node: TagExpressionNode };
+  | { type: "tag"; tag: string }
+  | { type: "and"; left: TagExpressionNode; right: TagExpressionNode }
+  | { type: "or"; left: TagExpressionNode; right: TagExpressionNode }
+  | { type: "not"; node: TagExpressionNode };
 
-type TagExpressionTokenType = "tag" | "and" | "or" | "not" | "leftParen" | "rightParen";
+type TagExpressionTokenType =
+  | "tag"
+  | "and"
+  | "or"
+  | "not"
+  | "leftParen"
+  | "rightParen";
 
 interface TagExpressionToken {
-    type: TagExpressionTokenType;
-    value: string;
+  type: TagExpressionTokenType;
+  value: string;
 }
 
 export interface TagFilterQuery {
-    selectedTags?: readonly string[];
-    expression?: string;
+  selectedTags?: readonly string[];
+  expression?: string;
+  hiddenSources?: readonly string[];
+  disabledSources?: readonly string[];
+  disabledSourceTags?: readonly string[];
 }
 
 function normalizeTags(tags: readonly string[] | undefined): string[] {
     if (!tags) {
         return [];
     }
-    return [ ...new Set(tags.map(tag => tag.trim()).filter(tag => tag.length > 0)) ].sort();
+    return [
+        ...new Set(tags.map((tag) => tag.trim()).filter((tag) => tag.length > 0)),
+    ].sort();
 }
 
 function tagNamespace(tag: string): string {
@@ -42,58 +54,145 @@ function tagNamespace(tag: string): string {
 }
 
 function bookmarkTags(bookmark: Bookmark): string[] {
-    return normalizeTags(bookmark.effectiveTags ?? bookmark.tags);
+    const tags = normalizeTags(bookmark.effectiveTags ?? bookmark.tags);
+    const hasOwner = tags.some((tag) => tag.startsWith("owner:"));
+    if (!hasOwner) {
+        if (bookmark.sourceId && bookmark.sourceId !== "manual") {
+            tags.push("owner:agent");
+        } else {
+            tags.push("owner:human");
+        }
+    }
+    return tags.sort();
 }
 
 export function getSidebarTagFilter(): string[] {
-    return normalizeTags(Container.context.globalState.get<string[]>(SIDEBAR_TAG_FILTER_KEY, []));
+    return normalizeTags(
+        Container.context.workspaceState.get<string[]>(SIDEBAR_TAG_FILTER_KEY, []),
+    );
 }
 
-export async function setSidebarTagFilter(tags: readonly string[]): Promise<void> {
-    await Container.context.globalState.update(SIDEBAR_TAG_FILTER_KEY, normalizeTags(tags));
-    await Container.context.globalState.update(SIDEBAR_TAG_FILTER_EXPRESSION_KEY, undefined);
+export async function setSidebarTagFilter(
+    tags: readonly string[],
+): Promise<void> {
+    await Promise.all([
+        Container.context.workspaceState.update(
+            SIDEBAR_TAG_FILTER_KEY,
+            normalizeTags(tags),
+        ),
+        Container.context.workspaceState.update(
+            SIDEBAR_TAG_FILTER_EXPRESSION_KEY,
+            undefined,
+        ),
+        Container.context.workspaceState.update(
+            "bookmarks.sidebar.disabledSources",
+            [],
+        ),
+        Container.context.workspaceState.update(
+            "bookmarks.sidebar.disabledSourceTags",
+            [],
+        )
+    ]);
 }
 
 export function getSidebarTagFilterExpression(): string {
-    return Container.context.globalState.get<string>(SIDEBAR_TAG_FILTER_EXPRESSION_KEY, "").trim();
+    return Container.context.workspaceState
+        .get<string>(SIDEBAR_TAG_FILTER_EXPRESSION_KEY, "")
+        .trim();
 }
 
-export async function setSidebarTagFilterExpression(expression: string): Promise<void> {
-    await Container.context.globalState.update(SIDEBAR_TAG_FILTER_EXPRESSION_KEY, expression.trim());
-    await Container.context.globalState.update(SIDEBAR_TAG_FILTER_KEY, []);
+export async function setSidebarTagFilterExpression(
+    expression: string,
+): Promise<void> {
+    await Promise.all([
+        Container.context.workspaceState.update(
+            SIDEBAR_TAG_FILTER_EXPRESSION_KEY,
+            expression.trim(),
+        ),
+        Container.context.workspaceState.update(SIDEBAR_TAG_FILTER_KEY, []),
+        Container.context.workspaceState.update(
+            "bookmarks.sidebar.disabledSources",
+            [],
+        ),
+        Container.context.workspaceState.update(
+            "bookmarks.sidebar.disabledSourceTags",
+            [],
+        )
+    ]);
+}
+
+export function getSidebarDisabledSources(): string[] {
+    return [
+        ...Container.context.workspaceState.get<string[]>(
+            "bookmarks.sidebar.disabledSources",
+            [],
+        ),
+    ];
+}
+
+export function getSidebarDisabledSourceTags(): string[] {
+    return [
+        ...Container.context.workspaceState.get<string[]>(
+            "bookmarks.sidebar.disabledSourceTags",
+            [],
+        ),
+    ];
+}
+
+export async function setSidebarDisabledStates(
+    sources: readonly string[],
+    sourceTags: readonly string[],
+): Promise<void> {
+    await Promise.all([
+        Container.context.workspaceState.update(
+            "bookmarks.sidebar.disabledSources",
+            [...sources],
+        ),
+        Container.context.workspaceState.update(
+            "bookmarks.sidebar.disabledSourceTags",
+            [...sourceTags],
+        ),
+        Container.context.workspaceState.update(
+            SIDEBAR_TAG_FILTER_EXPRESSION_KEY,
+            undefined,
+        ),
+        Container.context.workspaceState.update(
+            SIDEBAR_TAG_FILTER_KEY,
+            [],
+        )
+    ]);
 }
 
 export function getSidebarTagFilterQuery(): TagFilterQuery {
     return {
         selectedTags: getSidebarTagFilter(),
-        expression: getSidebarTagFilterExpression()
+        expression: getSidebarTagFilterExpression(),
+        hiddenSources: getSidebarHiddenSources(),
+        disabledSources: getSidebarDisabledSources(),
+        disabledSourceTags: getSidebarDisabledSourceTags(),
     };
 }
 
 export function hasActiveSidebarTagFilter(): boolean {
-    return getSidebarTagFilter().length > 0 || getSidebarTagFilterExpression().length > 0;
+    return (
+        getSidebarTagFilter().length > 0 ||
+        getSidebarTagFilterExpression().length > 0 ||
+        getSidebarDisabledSources().length > 0 ||
+        getSidebarDisabledSourceTags().length > 0
+    );
 }
 
-export function matchesSidebarTagFilter(bookmark: Bookmark, selectedTags: readonly string[]): boolean {
+export function matchesSidebarTagFilter(
+    bookmark: Bookmark,
+    selectedTags: readonly string[],
+): boolean {
     const selected = normalizeTags(selectedTags);
     if (selected.length === 0) {
         return true;
     }
 
     const available = new Set(bookmarkTags(bookmark));
-    const selectedByNamespace = new Map<string, string[]>();
-    for (const tag of selected) {
-        const namespace = tagNamespace(tag);
-        selectedByNamespace.set(namespace, [ ...(selectedByNamespace.get(namespace) ?? []), tag ]);
-    }
-
-    for (const tagsInNamespace of selectedByNamespace.values()) {
-        if (!tagsInNamespace.some(tag => available.has(tag))) {
-            return false;
-        }
-    }
-
-    return true;
+    return selected.some((tag) => available.has(tag));
 }
 
 function tokenizeExpression(expression: string): TagExpressionToken[] {
@@ -101,7 +200,7 @@ function tokenizeExpression(expression: string): TagExpressionToken[] {
     let index = 0;
 
     while (index < expression.length) {
-        const current = expression[ index ];
+        const current = expression[index];
         if (/\s/.test(current)) {
             index++;
             continue;
@@ -120,7 +219,7 @@ function tokenizeExpression(expression: string): TagExpressionToken[] {
         }
 
         let end = index;
-        while (end < expression.length && !/\s|\(|\)/.test(expression[ end ])) {
+        while (end < expression.length && !/\s|\(|\)/.test(expression[end])) {
             end++;
         }
 
@@ -146,11 +245,13 @@ function parseTagExpression(expression: string): TagExpressionNode | undefined {
     let index = 0;
 
     function peek(): TagExpressionToken | undefined {
-        return tokens[ index ];
+        return tokens[index];
     }
 
-    function consume(type?: TagExpressionTokenType): TagExpressionToken | undefined {
-        const token = tokens[ index ];
+    function consume(
+        type?: TagExpressionTokenType,
+    ): TagExpressionToken | undefined {
+        const token = tokens[index];
         if (!token || (type && token.type !== type)) {
             return undefined;
         }
@@ -214,20 +315,32 @@ function parseTagExpression(expression: string): TagExpressionNode | undefined {
     return node && index === tokens.length ? node : undefined;
 }
 
-function evaluateTagExpression(node: TagExpressionNode, available: Set<string>): boolean {
+function evaluateTagExpression(
+    node: TagExpressionNode,
+    available: Set<string>,
+): boolean {
     switch (node.type) {
         case "tag":
             return available.has(node.tag);
         case "and":
-            return evaluateTagExpression(node.left, available) && evaluateTagExpression(node.right, available);
+            return (
+                evaluateTagExpression(node.left, available) &&
+        evaluateTagExpression(node.right, available)
+            );
         case "or":
-            return evaluateTagExpression(node.left, available) || evaluateTagExpression(node.right, available);
+            return (
+                evaluateTagExpression(node.left, available) ||
+        evaluateTagExpression(node.right, available)
+            );
         case "not":
             return !evaluateTagExpression(node.node, available);
     }
 }
 
-export function matchesTagFilterExpression(bookmark: Bookmark, expression: string): boolean {
+export function matchesTagFilterExpression(
+    bookmark: Bookmark,
+    expression: string,
+): boolean {
     const trimmedExpression = expression.trim();
     if (trimmedExpression.length === 0) {
         return true;
@@ -243,53 +356,171 @@ export function matchesTagFilterExpression(bookmark: Bookmark, expression: strin
 
 export function isValidTagFilterExpression(expression: string): boolean {
     const trimmedExpression = expression.trim();
-    return trimmedExpression.length === 0 || Boolean(parseTagExpression(trimmedExpression));
+    return (
+        trimmedExpression.length === 0 ||
+    Boolean(parseTagExpression(trimmedExpression))
+    );
 }
 
-export function matchesTagFilterQuery(bookmark: Bookmark, query: TagFilterQuery): boolean {
+export function getSidebarHiddenSources(): string[] {
+    return [
+        ...Container.context.workspaceState.get<string[]>(
+            SIDEBAR_HIDDEN_SOURCES_KEY,
+            [],
+        ),
+    ];
+}
+
+export async function setSidebarHiddenSources(
+    sources: readonly string[],
+): Promise<void> {
+    await Container.context.workspaceState.update(SIDEBAR_HIDDEN_SOURCES_KEY, [
+        ...sources,
+    ]);
+}
+
+export function getBookmarkSourceFile(bookmark: Bookmark): string {
+    if (bookmark.sourceFile && bookmark.sourceFile.length > 0) {
+        return bookmark.sourceFile;
+    }
+
+    const sourceId = bookmark.sourceId ?? "manual";
+    if (sourceId === "manual") {
+        return ".vscode/bookmarks.json";
+    }
+    return `.vscode/bookmarks.d/${sourceId}.json`;
+}
+
+export function collectSourceFilesAndTags(
+    controllers: readonly Controller[],
+): Map<string, Map<string, { file: File; bookmark: Bookmark; controller: Controller }[]>> {
+    const sourceGroups = new Map<string, Map<string, { file: File; bookmark: Bookmark; controller: Controller }[]>>();
+
+    for (const controller of controllers) {
+        for (const file of controller.files) {
+            for (const bookmark of file.bookmarks) {
+                const sourceFile = getBookmarkSourceFile(bookmark);
+                let tagMap = sourceGroups.get(sourceFile);
+                if (!tagMap) {
+                    tagMap = new Map<string, { file: File; bookmark: Bookmark; controller: Controller }[]>();
+                    sourceGroups.set(sourceFile, tagMap);
+                }
+
+                const tags = bookmarkTags(bookmark);
+                for (const tag of tags) {
+                    const bookmarks = tagMap.get(tag) ?? [];
+                    bookmarks.push({ file, bookmark, controller });
+                    tagMap.set(tag, bookmarks);
+                }
+            }
+        }
+    }
+    return sourceGroups;
+}
+
+export function matchesTagFilterQuery(
+    bookmark: Bookmark,
+    query: TagFilterQuery,
+): boolean {
+    const sourceId = bookmark.sourceId ?? "manual";
+    if ((query.hiddenSources ?? []).includes(sourceId)) {
+        return false;
+    }
+
+    const sourceFile = getBookmarkSourceFile(bookmark);
+
+    // Phase 8: disabled sources
+    if ((query.disabledSources ?? []).includes(sourceFile)) {
+        return false;
+    }
+
+    // Phase 8: disabled source tags
+    const disabledTags = query.disabledSourceTags ?? [];
+    const bTags = bookmarkTags(bookmark);
+    if (bTags.length > 0) {
+        const hasDisabledTag = bTags.some(tag => disabledTags.includes(`${sourceFile}::${tag}`));
+        if (hasDisabledTag) {
+            return false;
+        }
+    }
+
     const selectedTags = query.selectedTags ?? [];
     const expression = query.expression?.trim() ?? "";
-    return matchesSidebarTagFilter(bookmark, selectedTags) && matchesTagFilterExpression(bookmark, expression);
+    return (
+        matchesSidebarTagFilter(bookmark, selectedTags) &&
+    matchesTagFilterExpression(bookmark, expression)
+    );
 }
 
-export function filteredBookmarksForQuery(file: File, query: TagFilterQuery): Bookmark[] {
-    return file.bookmarks.filter(bookmark => matchesTagFilterQuery(bookmark, query));
+export function filteredBookmarksForQuery(
+    file: File,
+    query: TagFilterQuery,
+): Bookmark[] {
+    return file.bookmarks.filter((bookmark) =>
+        matchesTagFilterQuery(bookmark, query),
+    );
 }
 
-export function filterBookmarkFiles(files: readonly File[], query: TagFilterQuery): File[] {
+export function filterBookmarkFiles(
+    files: readonly File[],
+    query: TagFilterQuery,
+): File[] {
     const selectedTags = normalizeTags(query.selectedTags);
     const expression = query.expression?.trim() ?? "";
-    if (selectedTags.length === 0 && expression.length === 0) {
-        return [ ...files ];
+    const disabledSources = query.disabledSources ?? [];
+    const disabledSourceTags = query.disabledSourceTags ?? [];
+    const hiddenSources = query.hiddenSources ?? [];
+
+    if (
+        selectedTags.length === 0 &&
+        expression.length === 0 &&
+        disabledSources.length === 0 &&
+        disabledSourceTags.length === 0 &&
+        hiddenSources.length === 0
+    ) {
+        return [...files];
     }
 
     return files
-        .map(file => ({
+        .map((file) => ({
             ...file,
-            bookmarks: filteredBookmarksForQuery(file, { selectedTags, expression })
+            bookmarks: filteredBookmarksForQuery(file, query),
         }))
-        .filter(file => file.bookmarks.length > 0);
+        .filter((file) => file.bookmarks.length > 0);
 }
 
-export function withFilteredBookmarksForQuery(file: File, query: TagFilterQuery): File {
+export function withFilteredBookmarksForQuery(
+    file: File,
+    query: TagFilterQuery,
+): File {
     return {
         ...file,
-        bookmarks: filteredBookmarksForQuery(file, query)
+        bookmarks: filteredBookmarksForQuery(file, query),
     };
 }
 
-export function filteredBookmarks(file: File, selectedTags: readonly string[]): Bookmark[] {
-    return file.bookmarks.filter(bookmark => matchesSidebarTagFilter(bookmark, selectedTags));
+export function filteredBookmarks(
+    file: File,
+    selectedTags: readonly string[],
+): Bookmark[] {
+    return file.bookmarks.filter((bookmark) =>
+        matchesSidebarTagFilter(bookmark, selectedTags),
+    );
 }
 
-export function withFilteredBookmarks(file: File, selectedTags: readonly string[]): File {
+export function withFilteredBookmarks(
+    file: File,
+    selectedTags: readonly string[],
+): File {
     return {
         ...file,
-        bookmarks: filteredBookmarks(file, selectedTags)
+        bookmarks: filteredBookmarks(file, selectedTags),
     };
 }
 
-export function collectSidebarFilterTags(controllers: readonly Controller[]): string[] {
+export function collectSidebarFilterTags(
+    controllers: readonly Controller[],
+): string[] {
     const tags = new Set<string>();
     for (const controller of controllers) {
         for (const file of controller.files) {
@@ -300,7 +531,7 @@ export function collectSidebarFilterTags(controllers: readonly Controller[]): st
             }
         }
     }
-    return [ ...tags ].sort((left, right) => {
+    return [...tags].sort((left, right) => {
         const leftNamespace = tagNamespace(left);
         const rightNamespace = tagNamespace(right);
         if (leftNamespace === rightNamespace) {
@@ -310,7 +541,10 @@ export function collectSidebarFilterTags(controllers: readonly Controller[]): st
     });
 }
 
-export function countFilteredBookmarks(controllers: readonly Controller[], query: TagFilterQuery): number {
+export function countFilteredBookmarks(
+    controllers: readonly Controller[],
+    query: TagFilterQuery,
+): number {
     let total = 0;
     for (const controller of controllers) {
         for (const file of controller.files) {
@@ -320,7 +554,10 @@ export function countFilteredBookmarks(controllers: readonly Controller[], query
     return total;
 }
 
-export function countFilteredFiles(controllers: readonly Controller[], query: TagFilterQuery): number {
+export function countFilteredFiles(
+    controllers: readonly Controller[],
+    query: TagFilterQuery,
+): number {
     let total = 0;
     for (const controller of controllers) {
         for (const file of controller.files) {

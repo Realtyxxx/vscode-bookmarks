@@ -9,6 +9,7 @@ import { Controller } from "../core/controller";
 import { DEFAULT_GUTTER_ICON_BORDER_COLOR, DEFAULT_GUTTER_ICON_FILL_COLOR } from "../core/constants";
 import { getOverviewRulerLaneConfig } from "../utils/overviewRulerLane";
 import { Bookmark } from "../core/bookmark";
+import { getSidebarTagFilterQuery, matchesTagFilterQuery } from "../sidebar/tagFilter";
 
 function createGutterRulerDecoration(
     overviewRulerLane?: OverviewRulerLane,
@@ -127,6 +128,7 @@ export function updateDecorationsInActiveEditor(
     const decorationOptionsForLabels: DecorationOptions[] = [];
 
     const bookmarksLabelInlineEnabled = workspace.getConfiguration("bookmarks").get("label.inline.enabled", false);
+    const tagQuery = getSidebarTagFilterQuery();
 
     // Remove all bookmarks if active file is empty
     if (activeEditor.document.lineCount === 1 && activeEditor.document.lineAt(0).text === "") {
@@ -137,6 +139,10 @@ export function updateDecorationsInActiveEditor(
             const bookmark = bookmarks.activeFile.bookmarks[ index ];
 
             if (bookmark.line >= 0 && bookmark.line < activeEditor.document.lineCount) {
+                if (!matchesTagFilterQuery(bookmark, tagQuery)) {
+                    continue;
+                }
+
                 const decorationRange = new Range(bookmark.line, 0, bookmark.line, 0);
                 decorationRanges.push(decorationRange);
 

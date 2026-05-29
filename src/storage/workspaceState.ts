@@ -1,19 +1,44 @@
 /*---------------------------------------------------------------------------------------------
-*  Copyright (c) Alessandro Fragnani. All rights reserved.
-*  Licensed under the GPLv3 License. See License.md in the project root for license information.
-*--------------------------------------------------------------------------------------------*/
+ *  Copyright (c) Alessandro Fragnani. All rights reserved.
+ *  Licensed under the GPLv3 License. See License.md in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
 
-import { workspace, window, WorkspaceFolder, l10n, Uri, FileType } from "vscode";
+import {
+    workspace,
+    window,
+    WorkspaceFolder,
+    l10n,
+    Uri,
+    FileType,
+} from "vscode";
 import { Container } from "../core/container";
-import { appendPath, createDirectoryUri, deleteFileUri, readFileUri, uriExists, writeFileUri } from "../utils/fs";
+import {
+    appendPath,
+    createDirectoryUri,
+    deleteFileUri,
+    readFileUri,
+    uriExists,
+    writeFileUri,
+} from "../utils/fs";
 import { Controller } from "../core/controller";
-import { mergeAgentBookmarkSource, validateAgentBookmarkSource, AgentBookmarkSource, SourceFileResolver, SourceFileSnapshot } from "../agentSource";
+import {
+    mergeAgentBookmarkSource,
+    validateAgentBookmarkSource,
+    AgentBookmarkSource,
+    SourceFileResolver,
+    SourceFileSnapshot,
+    ValidationResult,
+} from "../agentSource";
+import path = require("path");
 
 const projectBookmarksInternalWrites = new Set<string>();
+export const bookmarkValidationResults = new Map<string, ValidationResult>();
 
 function canSaveBookmarksInProject(): boolean {
-    let saveBookmarksInProject: boolean = workspace.getConfiguration("bookmarks").get("saveBookmarksInProject", false);
-    
+    let saveBookmarksInProject: boolean = workspace
+        .getConfiguration("bookmarks")
+        .get("saveBookmarksInProject", false);
+
     // really use saveBookmarksInProject
     // 0. has at least a folder opened
     // 1. is a valid workspace/folder
@@ -27,7 +52,10 @@ function canSaveBookmarksInProject(): boolean {
 }
 
 export function getProjectBookmarksUri(workspaceFolder: WorkspaceFolder): Uri {
-    return appendPath(appendPath(workspaceFolder.uri, ".vscode"), "bookmarks.json");
+    return appendPath(
+        appendPath(workspaceFolder.uri, ".vscode"),
+        "bookmarks.json",
+    );
 }
 
 export function getProjectBookmarkSourcesPattern(): string {
@@ -53,12 +81,14 @@ export async function reloadBookmarks(controller: Controller): Promise<void> {
         return;
     }
 
+    bookmarkValidationResults.clear();
+
     const reloadedController = await loadBookmarks(controller.workspaceFolder);
     controller.files = reloadedController.files;
 }
 
 function pathParts(filePath: string): string[] {
-    return filePath.split(/[\\/]/).filter(part => part.length > 0);
+    return filePath.split(/[\\/]/).filter((part) => part.length > 0);
 }
 
 function countLines(contents: string): number {
@@ -79,13 +109,18 @@ function collectCandidateFilePaths(source: unknown): string[] {
     }
 
     return files
-        .map(file => typeof file === "object" && file !== null && !Array.isArray(file)
-            ? (file as { path?: unknown }).path
-            : undefined)
+        .map((file) =>
+            typeof file === "object" && file !== null && !Array.isArray(file)
+                ? (file as { path?: unknown }).path
+                : undefined,
+        )
         .filter((filePath): filePath is string => typeof filePath === "string");
 }
 
-async function createWorkspaceResolver(workspaceFolder: WorkspaceFolder, source: unknown): Promise<SourceFileResolver> {
+async function createWorkspaceResolver(
+    workspaceFolder: WorkspaceFolder,
+    source: unknown,
+): Promise<SourceFileResolver> {
     const snapshots = new Map<string, SourceFileSnapshot>();
 
     for (const filePath of collectCandidateFilePaths(source)) {
@@ -99,7 +134,7 @@ async function createWorkspaceResolver(workspaceFolder: WorkspaceFolder, source:
             const bytes = await workspace.fs.readFile(fileUri);
             snapshots.set(filePath, {
                 exists: true,
-                lineCount: countLines(new TextDecoder("utf-8").decode(bytes))
+                lineCount: countLines(new TextDecoder("utf-8").decode(bytes)),
             });
         } catch {
             snapshots.set(filePath, { exists: false });
@@ -107,59 +142,112 @@ async function createWorkspaceResolver(workspaceFolder: WorkspaceFolder, source:
     }
 
     return {
-        resolve: (filePath: string) => snapshots.get(filePath) ?? { exists: false }
+        resolve: (filePath: string) => snapshots.get(filePath) ?? { exists: false },
     };
 }
 
-async function getProjectBookmarkSourceUris(workspaceFolder: WorkspaceFolder): Promise<Uri[]> {
-    const sourceDirectory = appendPath(appendPath(workspaceFolder.uri, ".vscode"), "bookmarks.d");
+async function getProjectBookmarkSourceUris(
+    workspaceFolder: WorkspaceFolder,
+): Promise<Uri[]> {
+    const sourceDirectory = appendPath(
+        appendPath(workspaceFolder.uri, ".vscode"),
+        "bookmarks.d",
+    );
     try {
         const entries = await workspace.fs.readDirectory(sourceDirectory);
         return entries
-            .filter(([ name, type ]) => type === FileType.File && name.endsWith(".json"))
-            .map(([ name ]) => appendPath(sourceDirectory, name));
+            .filter(
+                ([name, type]) => type === FileType.File && name.endsWith(".json"),
+            )
+            .map(([name]) => appendPath(sourceDirectory, name));
     } catch {
         return [];
     }
 }
 
-async function loadAgentBookmarkSources(controller: Controller, workspaceFolder: WorkspaceFolder | undefined): Promise<void> {
+async function loadAgentBookmarkSources(
+    controller: Controller,
+    workspaceFolder: WorkspaceFolder | undefined,
+): Promise<void> {
     if (!workspaceFolder) {
         return;
     }
 
     const sourceUris = await getProjectBookmarkSourceUris(workspaceFolder);
     for (const sourceUri of sourceUris) {
+        let sourceId: string | undefined;
         try {
-            const source = await readFileUri(sourceUri) as unknown;
-            const validation = validateAgentBookmarkSource(source, await createWorkspaceResolver(workspaceFolder, source));
+            const source = (await readFileUri(sourceUri)) as unknown;
+            if (
+                source &&
+        typeof source === "object" &&
+        typeof (source as any).source === "string"
+            ) {
+                sourceId = (source as any).source;
+            }
+            const validation = validateAgentBookmarkSource(
+                source,
+                await createWorkspaceResolver(workspaceFolder, source),
+            );
+
+            if (sourceId) {
+                bookmarkValidationResults.set(sourceId, validation);
+            }
+
             if (!validation.ok) {
-                window.showWarningMessage(l10n.t(
-                    "Skipping invalid bookmark source {0}: {1} errors.",
-                    workspace.asRelativePath(sourceUri, false),
-                    validation.errors.length
-                ));
+                window.showWarningMessage(
+                    l10n.t(
+                        "Skipping invalid bookmark source {0}: {1} errors.",
+                        workspace.asRelativePath(sourceUri, false),
+                        validation.errors.length,
+                    ),
+                );
                 continue;
             }
-            mergeAgentBookmarkSource(controller, source as AgentBookmarkSource);
-        } catch (error) {
-            window.showWarningMessage(l10n.t(
-                "Skipping bookmark source {0}: {1}",
+            mergeAgentBookmarkSource(
+                controller,
+                source as AgentBookmarkSource,
                 workspace.asRelativePath(sourceUri, false),
-                error.toString()
-            ));
+            );
+        } catch (error) {
+            const fakeSourceId = sourceId || path.basename(sourceUri.path, ".json");
+            const validation: ValidationResult = {
+                ok: false,
+                errors: [
+                    {
+                        severity: "error",
+                        code: "PARSE_ERROR",
+                        path: "",
+                        message: error.toString(),
+                    },
+                ],
+                warnings: [],
+                info: [],
+                summary: { files: 0, bookmarks: 0, tags: [] },
+            };
+            bookmarkValidationResults.set(fakeSourceId, validation);
+
+            window.showWarningMessage(
+                l10n.t(
+                    "Skipping bookmark source {0}: {1}",
+                    workspace.asRelativePath(sourceUri, false),
+                    error.toString(),
+                ),
+            );
         }
     }
 }
 
-export async function loadBookmarks(workspaceFolder: WorkspaceFolder): Promise<Controller> {
+export async function loadBookmarks(
+    workspaceFolder: WorkspaceFolder,
+): Promise<Controller> {
     const saveBookmarksInProject: boolean = canSaveBookmarksInProject();
 
     const newController = new Controller(workspaceFolder);
 
     if (saveBookmarksInProject) {
         const bookmarksFileInProject = getProjectBookmarksUri(workspaceFolder);
-        if (! await uriExists(bookmarksFileInProject)) {
+        if (!(await uriExists(bookmarksFileInProject))) {
             await loadAgentBookmarkSources(newController, workspaceFolder);
             return newController;
         }
@@ -169,25 +257,32 @@ export async function loadBookmarks(workspaceFolder: WorkspaceFolder): Promise<C
             await loadAgentBookmarkSources(newController, workspaceFolder);
             return newController;
         } catch (error) {
-            window.showErrorMessage(l10n.t("Error loading Bookmarks: ") + error.toString());
+            window.showErrorMessage(
+                l10n.t("Error loading Bookmarks: ") + error.toString(),
+            );
             await loadAgentBookmarkSources(newController, workspaceFolder);
             return newController;
         }
     } else {
-        const savedBookmarks = Container.context.workspaceState.get("bookmarks", "");
+        const savedBookmarks = Container.context.workspaceState.get(
+            "bookmarks",
+            "",
+        );
         if (savedBookmarks !== "") {
             newController.loadFrom(JSON.parse(savedBookmarks));
         }
         await loadAgentBookmarkSources(newController, workspaceFolder);
         return newController;
-    }        
+    }
 }
 
 export function saveBookmarks(controller: Controller): void {
     const saveBookmarksInProject: boolean = canSaveBookmarksInProject();
-    
+
     if (saveBookmarksInProject) {
-        const bookmarksFileInProject = getProjectBookmarksUri(controller.workspaceFolder);
+        const bookmarksFileInProject = getProjectBookmarksUri(
+            controller.workspaceFolder,
+        );
         markProjectBookmarksInternalWrite(bookmarksFileInProject);
 
         void (async () => {
@@ -201,15 +296,27 @@ export function saveBookmarks(controller: Controller): void {
                     return;
                 }
 
-                if (! await uriExists(appendPath(controller.workspaceFolder.uri, ".vscode"))) {
-                    await createDirectoryUri(appendPath(controller.workspaceFolder.uri, ".vscode"));
+                if (
+                    !(await uriExists(
+                        appendPath(controller.workspaceFolder.uri, ".vscode"),
+                    ))
+                ) {
+                    await createDirectoryUri(
+                        appendPath(controller.workspaceFolder.uri, ".vscode"),
+                    );
                 }
-                await writeFileUri(bookmarksFileInProject, JSON.stringify(savedController, null, "\t"));
+                await writeFileUri(
+                    bookmarksFileInProject,
+                    JSON.stringify(savedController, null, "\t"),
+                );
             } finally {
                 unmarkProjectBookmarksInternalWriteSoon(bookmarksFileInProject);
             }
         })();
     } else {
-        Container.context.workspaceState.update("bookmarks", JSON.stringify(controller.zip()));
+        Container.context.workspaceState.update(
+            "bookmarks",
+            JSON.stringify(controller.zip()),
+        );
     }
 }

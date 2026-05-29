@@ -10,6 +10,7 @@ export interface Bookmark {
     column: number;
     label?: string;
     sourceId?: string;
+    sourceFile?: string;
     tags?: string[];
     effectiveTags?: string[];
 }

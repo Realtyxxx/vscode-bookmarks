@@ -110,6 +110,11 @@
                     "visibility": "visible"
                 },
                 {
+                    "id": "bookmarksSources",
+                    "name": "%bookmarks.views.Sources.name%",
+                    "visibility": "visible"
+                },
+                {
                     "id": "bookmarksHelpAndFeedback",
                     "name": "%bookmarks.views.HelpAndFeedback.name%",
                     "visibility": "collapsed"
@@ -135,6 +140,11 @@
             {
                 "view": "bookmarksTags",
                 "contents": "%bookmarks.viewsWelcome.bookmarksTags.contents%",
+                "when": "true"
+            },
+            {
+                "view": "bookmarksSources",
+                "contents": "%bookmarks.viewsWelcome.bookmarksSources.contents%",
                 "when": "true"
             }
         ],
@@ -340,6 +350,16 @@
                 "command": "_bookmarks.editTags",
                 "title": "%bookmarks.commands.editTags.title%",
                 "icon": "$(tag)"
+            },
+            {
+                "command": "bookmarks.reloadSource",
+                "title": "Reload",
+                "icon": "$(refresh)"
+            },
+            {
+                "command": "bookmarks.validateSource",
+                "title": "Validate",
+                "icon": "$(check-all)"
             }
         ],
         "menus": {
@@ -565,6 +585,26 @@
                     "command": "_bookmarks.editTags",
                     "when": "view == bookmarksExplorer && viewItem == BookmarkNodeBookmark",
                     "group": "inline@1.5"
+                },
+                {
+                    "command": "bookmarks.reloadSource",
+                    "when": "view == bookmarksSources && viewItem == BookmarkSourceImported",
+                    "group": "inline@1"
+                },
+                {
+                    "command": "bookmarks.validateSource",
+                    "when": "view == bookmarksSources && viewItem == BookmarkSourceImported",
+                    "group": "inline@2"
+                },
+                {
+                    "command": "bookmarks.reloadSource",
+                    "when": "view == bookmarksSources && viewItem == BookmarkSourceImported",
+                    "group": "source@1"
+                },
+                {
+                    "command": "bookmarks.validateSource",
+                    "when": "view == bookmarksSources && viewItem == BookmarkSourceImported",
+                    "group": "source@2"
                 }
             ],
             "extension/context": [

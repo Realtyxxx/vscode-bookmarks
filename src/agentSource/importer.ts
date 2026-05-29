@@ -19,7 +19,7 @@ function findOrCreateFile(controller: Controller, filePath: string): File {
     return file;
 }
 
-export function mergeAgentBookmarkSource(controller: Controller, source: AgentBookmarkSource): void {
+export function mergeAgentBookmarkSource(controller: Controller, source: AgentBookmarkSource, sourceFilePath?: string): void {
     const defaultTags = normalizeTags(source.defaultTags);
 
     for (const sourceFile of source.files) {
@@ -32,6 +32,7 @@ export function mergeAgentBookmarkSource(controller: Controller, source: AgentBo
                 column: sourceBookmark.column ?? 0,
                 label: sourceBookmark.label ?? "",
                 sourceId: source.source,
+                sourceFile: sourceFilePath,
                 tags,
                 effectiveTags: normalizeTags([ ...defaultTags, ...tags ])
             };
