@@ -1,3 +1,9 @@
+## [15.1.0] - 2026-05-30
+
+### Added
+
+- **Select All and Deselect All Tags Commands**: Added new `Select All Tags` (`选择全部标签`) and `Deselect All Tags` (`反选全部标签`) button actions in the Tags sidebar view title bar to easily toggle all tags in the workspace.
+
 ## [15.0.0] - 2026-05-30
 
 ### Added

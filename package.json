@@ -2,7 +2,7 @@
     "name": "agent-bookmarks",
     "displayName": "agent-bookmarks",
     "description": "Mark lines, jump to them, and keep project bookmarks in sync with agent edits",
-    "version": "15.0.0",
+    "version": "15.1.0",
     "publisher": "realtyxxx",
     "engines": {
         "vscode": "^1.80.0"
@@ -360,6 +360,16 @@
                 "command": "bookmarks.validateSource",
                 "title": "Validate",
                 "icon": "$(check-all)"
+            },
+            {
+                "command": "bookmarks.selectAllTags",
+                "title": "%bookmarks.commands.selectAllTags.title%",
+                "icon": "$(check-all)"
+            },
+            {
+                "command": "bookmarks.deselectAllTags",
+                "title": "%bookmarks.commands.deselectAllTags.title%",
+                "icon": "$(close-all)"
             }
         ],
         "menus": {
@@ -544,6 +554,16 @@
                     "command": "bookmarks.openSettings",
                     "when": "view == bookmarksExplorer",
                     "group": "3_bookmarks"
+                },
+                {
+                    "command": "bookmarks.selectAllTags",
+                    "when": "view == bookmarksTags",
+                    "group": "navigation@1"
+                },
+                {
+                    "command": "bookmarks.deselectAllTags",
+                    "when": "view == bookmarksTags",
+                    "group": "navigation@2"
                 }
             ],
             "view/item/context": [

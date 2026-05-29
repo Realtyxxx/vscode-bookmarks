@@ -125,5 +125,7 @@
     "bookmarks.configuration.overviewRulerLane.enumDescriptions.full": "Show the bookmarked line in the full height of the overview ruler",
     "bookmarks.configuration.overviewRulerLane.enumDescriptions.left": "Show the bookmarked line in the left lane of the overview ruler",
     "bookmarks.configuration.overviewRulerLane.enumDescriptions.none": "Don't show the bookmarked line in the overview ruler",
-    "bookmarks.configuration.overviewRulerLane.enumDescriptions.right": "Show the bookmarked line in the right lane of the overview ruler"
+    "bookmarks.configuration.overviewRulerLane.enumDescriptions.right": "Show the bookmarked line in the right lane of the overview ruler",
+    "bookmarks.commands.selectAllTags.title": "选择全部标签",
+    "bookmarks.commands.deselectAllTags.title": "反选全部标签"
 }

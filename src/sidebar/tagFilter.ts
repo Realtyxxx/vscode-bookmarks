@@ -568,3 +568,23 @@ export function countFilteredFiles(
     }
     return total;
 }
+
+export async function selectAllTagsAction(): Promise<void> {
+    await setSidebarDisabledStates([], []);
+}
+
+export async function deselectAllTagsAction(controllers: readonly Controller[]): Promise<void> {
+    const sourceGroups = collectSourceFilesAndTags(controllers);
+    const disabledSources: string[] = [];
+    const disabledSourceTags: string[] = [];
+
+    for (const [sourceFile, tagMap] of sourceGroups.entries()) {
+        disabledSources.push(sourceFile);
+        for (const tag of tagMap.keys()) {
+            disabledSourceTags.push(`${sourceFile}::${tag}`);
+        }
+    }
+
+    await setSidebarDisabledStates(disabledSources, disabledSourceTags);
+}
+

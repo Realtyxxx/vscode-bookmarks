@@ -45,7 +45,9 @@ import {
     hasActiveSidebarTagFilter,
     isValidTagFilterExpression,
     setSidebarTagFilter,
-    setSidebarTagFilterExpression
+    setSidebarTagFilterExpression,
+    selectAllTagsAction,
+    deselectAllTagsAction
 } from "./sidebar/tagFilter";
 import { loadSidebarFilterPresets } from "./sidebar/filterPresets";
 import { Selection } from "vscode";
@@ -362,6 +364,14 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("bookmarks.setTagFilterExpression", () => setSidebarTagFilterExpressionCommand());
     vscode.commands.registerCommand("bookmarks.clearTagFilter", () => clearSidebarTagFilter());
     vscode.commands.registerCommand("bookmarks.selectFilterPreset", () => selectSidebarFilterPreset());
+    vscode.commands.registerCommand("bookmarks.selectAllTags", async () => {
+        await selectAllTagsAction();
+        refreshBookmarkViews();
+    });
+    vscode.commands.registerCommand("bookmarks.deselectAllTags", async () => {
+        await deselectAllTagsAction(controllers);
+        refreshBookmarkViews();
+    });
     function toggleViewAs(view: ViewAs) {
         if (view === ViewAs.VIEW_AS_LIST) {
             vscode.commands.executeCommand("setContext", "bookmarks.viewAsList", true);
