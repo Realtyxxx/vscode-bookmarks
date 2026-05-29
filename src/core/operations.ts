@@ -10,6 +10,46 @@ import { Directions, NO_BOOKMARKS, NO_BOOKMARKS_AFTER, NO_BOOKMARKS_BEFORE, NO_M
 import { File } from "./file";
 import { uriExists, uriWith } from "../utils/fs";
 
+export function isImportedBookmark(bookmark: Bookmark): boolean {
+    return typeof bookmark.sourceId === "string" && bookmark.sourceId.length > 0;
+}
+
+export function isManualBookmark(bookmark: Bookmark): boolean {
+    return !isImportedBookmark(bookmark);
+}
+
+export interface BookmarkIdentity {
+    line: number;
+    column?: number;
+    label?: string;
+    sourceId?: string;
+}
+
+export function indexOfBookmarkByIdentity(file: File, identity: BookmarkIdentity): number {
+    for (let index = 0; index < file.bookmarks.length; index++) {
+        const bookmark = file.bookmarks[ index ];
+        if (bookmark.line === identity.line &&
+            bookmark.column === (identity.column ?? 0) &&
+            (bookmark.label ?? "") === (identity.label ?? "") &&
+            (bookmark.sourceId ?? "") === (identity.sourceId ?? "")) {
+            return index;
+        }
+    }
+
+    return -1;
+}
+
+export function indexOfManualBookmark(file: File, line: number): number {
+    for (let index = 0; index < file.bookmarks.length; index++) {
+        const element = file.bookmarks[ index ];
+        if (element.line === line && isManualBookmark(element)) {
+            return index;
+        }
+    }
+
+    return -1;
+}
+
 export function nextBookmark(file: File, currentPosition: Position, direction: Directions): Promise<number | Position> {
     return new Promise((resolve, reject) => {
 
@@ -119,14 +159,13 @@ export function listBookmarks(file: File, workspaceFolder: WorkspaceFolder) {
         workspace.openTextDocument(uriDocBookmark).then(doc => {
 
             const items: BookmarkQuickPickItem[] = [];
-            const invalids = [];
             for (let index = 0; index < file.bookmarks.length; index++) {
 
                 const bookmarkLine = file.bookmarks[ index ].line + 1;
                 const bookmarkColumn = file.bookmarks[ index ].column + 1;
 
                 // check for 'invalidated' bookmarks, when its outside the document length
-                if (bookmarkLine <= doc.lineCount) {
+                if (file.bookmarks[ index ].line >= 0 && file.bookmarks[ index ].line < doc.lineCount) {
                     const lineText = doc.lineAt(bookmarkLine - 1).text.trim();
                     // const normalizedPath = doc.uri.fsPath;
 
@@ -147,15 +186,12 @@ export function listBookmarks(file: File, workspaceFolder: WorkspaceFolder) {
                             uri: uriDocBookmark
                         });
                     }
-                } else {
-                    invalids.push(bookmarkLine);
                 }
             }
-            if (invalids.length > 0) {
-                let idxInvalid: number;
-                for (let indexI = 0; indexI < invalids.length; indexI++) {
-                    idxInvalid = file.bookmarks.indexOf(<Bookmark>{ line: invalids[ indexI ] - 1 });
-                    file.bookmarks.splice(idxInvalid, 1);
+            for (let index = file.bookmarks.length - 1; index >= 0; index--) {
+                const bookmark = file.bookmarks[ index ];
+                if (bookmark.line < 0 || bookmark.line >= doc.lineCount) {
+                    file.bookmarks.splice(index, 1);
                 }
             }
 

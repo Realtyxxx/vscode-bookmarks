@@ -13,7 +13,7 @@ import { Container } from "./core/container";
 import { createBookmarkDecorations, createBookmarkLabelInlineDecoration, updateDecorationsInActiveEditor } from "./decoration/decoration";
 import { File } from "./core/file";
 import { Controller } from "./core/controller";
-import { indexOfBookmark, listBookmarks, nextBookmark, sortBookmarks } from "./core/operations";
+import { BookmarkIdentity, indexOfBookmarkByIdentity, indexOfManualBookmark, isImportedBookmark, listBookmarks, nextBookmark, sortBookmarks } from "./core/operations";
 import { getProjectBookmarksUri, getProjectBookmarkSourcesPattern, isProjectBookmarksInternalWrite, loadBookmarks, reloadBookmarks, saveBookmarks } from "./storage/workspaceState";
 import { pickController } from "./quickpick/controllerPicker";
 import { expandSelectionToNextBookmark, selectBookmarkedLines, shrinkSelection } from "./selections";
@@ -314,9 +314,7 @@ export async function activate(context: vscode.ExtensionContext) {
             updateDecorations();
             updateLinesWithBookmarkContext(activeController.activeFile);
         }
-        debouncedRefresh();
-        bookmarkExplorer.updateBadge();
-        debouncedUpdateStatusBar();
+        refreshBookmarkViews();
     }));
 
     vscode.commands.registerCommand("_bookmarks.sidebar.hidePosition", () => toggleSidebarPositionVisibility(false));
@@ -380,9 +378,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
         await setSidebarTagFilter(selections.map(selection => selection.label));
         await updateSidebarTagFilterContext();
-        debouncedRefresh();
-        bookmarkExplorer.updateBadge();
-        debouncedUpdateStatusBar();
+        refreshBookmarkViews();
     }
 
     async function setSidebarTagFilterExpressionCommand(): Promise<void> {
@@ -400,9 +396,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
         await setSidebarTagFilterExpression(expression);
         await updateSidebarTagFilterContext();
-        debouncedRefresh();
-        bookmarkExplorer.updateBadge();
-        debouncedUpdateStatusBar();
+        refreshBookmarkViews();
     }
 
     async function selectSidebarFilterPreset(): Promise<void> {
@@ -436,17 +430,13 @@ export async function activate(context: vscode.ExtensionContext) {
 
         await setSidebarTagFilter(selection.preset.tags);
         await updateSidebarTagFilterContext();
-        debouncedRefresh();
-        bookmarkExplorer.updateBadge();
-        debouncedUpdateStatusBar();
+        refreshBookmarkViews();
     }
 
     async function clearSidebarTagFilter(): Promise<void> {
         await setSidebarTagFilter([]);
         await updateSidebarTagFilterContext();
-        debouncedRefresh();
-        bookmarkExplorer.updateBadge();
-        debouncedUpdateStatusBar();
+        refreshBookmarkViews();
     }
 
     vscode.window.onDidChangeActiveTextEditor(editor => {
@@ -580,7 +570,7 @@ export async function activate(context: vscode.ExtensionContext) {
         }
 
         const currentPosition = vscode.window.activeTextEditor.selection.active;
-        const index = indexOfBookmark(activeController.activeFile, currentPosition.line);
+        const index = indexOfManualBookmark(activeController.activeFile, currentPosition.line);
 
         // Scenario 1: No bookmark at current line -> add new bookmark
         if (index === -1) {
@@ -602,6 +592,26 @@ export async function activate(context: vscode.ExtensionContext) {
         askForBookmarkLabel(index, position, suggestedLabel, false, activeController.activeFile);
     });
 
+    function bookmarkIdentityFromNode(node): BookmarkIdentity {
+        return {
+            line: node.command.arguments[ 1 ] - 1,
+            column: node.command.arguments[ 2 ] - 1,
+            sourceId: node.command.arguments[ 4 ],
+            label: node.command.arguments[ 5 ]
+        };
+    }
+
+    function showImportedBookmarkReadOnlyMessage(): void {
+        vscode.window.showInformationMessage(vscode.l10n.t("Imported bookmarks are read-only. Edit the source JSON file instead."));
+    }
+
+    function refreshBookmarkViews(): void {
+        debouncedRefresh();
+        bookmarkExplorer.updateBadge();
+        debouncedUpdateStatusBar();
+        void updateSidebarTagFilterContext();
+    }
+
     vscode.commands.registerCommand("_bookmarks.clearFromFile", async node => {
         // Check if we should confirm before clearing (this is from Side Bar)
         const shouldProceed = await shouldConfirmClear("sideBar");
@@ -612,19 +622,29 @@ export async function activate(context: vscode.ExtensionContext) {
         activeController.clear(node.bookmark);
         saveWorkspaceState();
         updateDecorations();
+        refreshBookmarkViews();
     });
 
     vscode.commands.registerCommand("_bookmarks.deleteBookmark", node => {
         const book: File = activeController.fromUri(node.command.arguments[ 3 ]);
-        const index = indexOfBookmark(book, node.command.arguments[ 1 ] - 1);
+        const index = indexOfBookmarkByIdentity(book, bookmarkIdentityFromNode(node));
+        if (index === -1 || isImportedBookmark(book.bookmarks[ index ])) {
+            showImportedBookmarkReadOnlyMessage();
+            return;
+        }
         activeController.removeBookmark(index, node.command.arguments[ 1 ] - 1, book);
         saveWorkspaceState();
         updateDecorations();
+        refreshBookmarkViews();
     });
 
     vscode.commands.registerCommand("_bookmarks.editLabel", node => {
         const book: File = activeController.fromUri(node.command.arguments[ 3 ]);
-        const index = indexOfBookmark(book, node.command.arguments[ 1 ] - 1);
+        const index = indexOfBookmarkByIdentity(book, bookmarkIdentityFromNode(node));
+        if (index === -1 || isImportedBookmark(book.bookmarks[ index ])) {
+            showImportedBookmarkReadOnlyMessage();
+            return;
+        }
 
         const position: vscode.Position = new vscode.Position(node.command.arguments[ 1 ] - 1,
             node.command.arguments[ 2 ] - 1);
@@ -648,7 +668,7 @@ export async function activate(context: vscode.ExtensionContext) {
         }
 
         const currentPosition = vscode.window.activeTextEditor.selection.active;
-        const index = indexOfBookmark(activeController.activeFile, currentPosition.line);
+        const index = indexOfManualBookmark(activeController.activeFile, currentPosition.line);
 
         if (index === -1) {
             vscode.window.showInformationMessage(vscode.l10n.t("No bookmark found at the current line"));
@@ -662,7 +682,11 @@ export async function activate(context: vscode.ExtensionContext) {
 
     vscode.commands.registerCommand("_bookmarks.editTags", node => {
         const book: File = activeController.fromUri(node.command.arguments[ 3 ]);
-        const index = indexOfBookmark(book, node.command.arguments[ 1 ] - 1);
+        const index = indexOfBookmarkByIdentity(book, bookmarkIdentityFromNode(node));
+        if (index === -1 || isImportedBookmark(book.bookmarks[ index ])) {
+            showImportedBookmarkReadOnlyMessage();
+            return;
+        }
 
         const position: vscode.Position = new vscode.Position(node.command.arguments[ 1 ] - 1,
             node.command.arguments[ 2 ] - 1);
@@ -771,7 +795,7 @@ export async function activate(context: vscode.ExtensionContext) {
         projectBookmarksWatchers = [];
 
         const saveBookmarksInProject = vscode.workspace.getConfiguration("bookmarks").get<boolean>("saveBookmarksInProject", false);
-        if (!saveBookmarksInProject || !vscode.workspace.workspaceFolders) {
+        if (!vscode.workspace.workspaceFolders) {
             return;
         }
 
@@ -792,16 +816,21 @@ export async function activate(context: vscode.ExtensionContext) {
             };
 
             projectBookmarksWatchers.push(
-                watcher,
                 sourceWatcher,
                 reloadDisposable,
-                watcher.onDidCreate(reload),
-                watcher.onDidChange(reload),
-                watcher.onDidDelete(reload),
                 sourceWatcher.onDidCreate(reload),
                 sourceWatcher.onDidChange(reload),
                 sourceWatcher.onDidDelete(reload)
             );
+
+            if (saveBookmarksInProject) {
+                projectBookmarksWatchers.push(
+                    watcher,
+                    watcher.onDidCreate(reload),
+                    watcher.onDidChange(reload),
+                    watcher.onDidDelete(reload)
+                );
+            }
         }
     }
 
@@ -825,9 +854,7 @@ export async function activate(context: vscode.ExtensionContext) {
             updateDecorations();
             updateLinesWithBookmarkContext(activeController.activeFile);
         }
-        debouncedRefresh();
-        bookmarkExplorer.updateBadge();
-        debouncedUpdateStatusBar();
+        refreshBookmarkViews();
     }
 
     function list() {
@@ -1282,9 +1309,15 @@ export async function activate(context: vscode.ExtensionContext) {
                     .filter(t => t.length > 0);
 
                 if (index >= 0) {
-                    activeController.removeBookmark(index, position.line, b);
+                    activeController.updateLabel(index, position, bookmarkLabel, b);
+                    if (tags.length > 0) {
+                        b.bookmarks[index].tags = tags;
+                    } else {
+                        delete b.bookmarks[index].tags;
+                    }
+                } else {
+                    activeController.addBookmark(position, bookmarkLabel, b, tags);
                 }
-                activeController.addBookmark(position, bookmarkLabel, b, tags);
 
                 // toggle editing mode
                 if (jumpToPosition) {
@@ -1293,6 +1326,7 @@ export async function activate(context: vscode.ExtensionContext) {
                 sortBookmarks(b);
                 saveWorkspaceState();
                 updateDecorations();
+                refreshBookmarkViews();
             });
         });
     }
@@ -1330,6 +1364,7 @@ export async function activate(context: vscode.ExtensionContext) {
             sortBookmarks(b);
             saveWorkspaceState();
             updateDecorations();
+            refreshBookmarkViews();
         });
     }
 
@@ -1414,7 +1449,7 @@ export async function activate(context: vscode.ExtensionContext) {
         let oldLabel = "";
         let oldTags: string[] = [];
         if (!params && suggestion === "" && selections.length === 1) {
-            const index = indexOfBookmark(activeController.activeFile, selections[ 0 ].active.line);
+            const index = indexOfManualBookmark(activeController.activeFile, selections[ 0 ].active.line);
             if (index > -1) {
                 const bookmark = activeController.activeFile.bookmarks[index];
                 oldLabel = bookmark.label || "";

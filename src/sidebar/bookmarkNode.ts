@@ -14,6 +14,8 @@ export interface BookmarkPreview {
     column: number;
     preview: string;
     uri: Uri;
+    sourceId?: string;
+    label?: string;
 }
 
 export class BookmarkNode extends TreeItem {
@@ -25,7 +27,8 @@ export class BookmarkNode extends TreeItem {
         public readonly kind: BookmarkNodeKind,
         public readonly bookmark: File,
         public readonly books?: BookmarkPreview[],
-        public readonly command?: Command
+        public readonly command?: Command,
+        public readonly sourceId?: string
     ) {
         super(label, collapsibleState);
 
@@ -38,6 +41,6 @@ export class BookmarkNode extends TreeItem {
             )}`,
         );
         this.iconPath = iconPath;
-        this.contextValue = "BookmarkNodeBookmark";
+        this.contextValue = sourceId ? "BookmarkNodeImportedBookmark" : "BookmarkNodeBookmark";
     }
 }

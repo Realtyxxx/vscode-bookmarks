@@ -10,7 +10,7 @@ import { Uri, WorkspaceFolder } from "vscode";
 import { Directions, NO_BOOKMARKS_AFTER, NO_BOOKMARKS_BEFORE, NO_MORE_BOOKMARKS, UNTITLED_SCHEME } from "./constants";
 import { createFile, File } from "./file";
 import { getFileUri, getRelativePath, uriExists } from "../utils/fs";
-import { clear, getLinePreview, indexOfBookmark } from "./operations";
+import { getLinePreview, indexOfManualBookmark, isImportedBookmark } from "./operations";
 import { updateLinesWithBookmarkContext } from "../gutter/editorLineNumberContext";
 import { Bookmark } from "./bookmark";
 
@@ -231,26 +231,26 @@ export class Controller {
 
     public clear(book?: File): void {
         const b: File = book ? book : this.activeFile;
-        clear(b);
+        b.bookmarks = b.bookmarks.filter(isImportedBookmark);
         this.onDidClearBookmarksEmitter.fire({ file: b, reason: BookmarkClearEventReason.singleFile });
         updateLinesWithBookmarkContext(this.activeFile);
     }
 
     public clearAll(): void {
         for (const element of this.files) {
-            clear(element);
+            element.bookmarks = element.bookmarks.filter(isImportedBookmark);
         }
         this.onDidClearBookmarksEmitter.fire({ reason: BookmarkClearEventReason.allFiles });
         updateLinesWithBookmarkContext(this.activeFile);
     }
 
     private decideToggleState(selections: readonly vscode.Selection[]): ToggleState {
-        if (this.activeFile.bookmarks.length === 0) {
+        if (this.activeFile.bookmarks.filter(bookmark => !isImportedBookmark(bookmark)).length === 0) {
             return ToggleState.on;
         }
 
         const lines = selections.map(item => item.active.line);
-        if (lines.every(elem => this.activeFile.bookmarks.map(item => item.line).indexOf(elem) > -1)) {
+        if (lines.every(elem => indexOfManualBookmark(this.activeFile, elem) > -1)) {
             return ToggleState.off;
         } else {
             return ToggleState.on;
@@ -281,7 +281,7 @@ export class Controller {
 
                 if (toggleState === undefined) {
                     // toggle off -> delete
-                    const index = indexOfBookmark(b, selection.active.line);
+                    const index = indexOfManualBookmark(b, selection.active.line);
                     if (index > -1) {
                         this.removeBookmark(index, selection.active.line, b);
                     } else { // toggle on -> add
@@ -289,9 +289,9 @@ export class Controller {
                         added = true;
                     }
                 } else {
-                    const index = indexOfBookmark(b, selection.active.line);
+                    const index = indexOfManualBookmark(b, selection.active.line);
                     if (toggleState === ToggleState.editLabel) {
-                        this.updateLabel(index, selection.active, label);
+                        this.updateLabel(index, selection.active, label, b);
                         if (index > -1) {
                             if (tags && tags.length > 0) {
                                 b.bookmarks[index].tags = tags;
@@ -352,6 +352,9 @@ export class Controller {
 
     public removeBookmark(index: number, aline: number, book?: File): void {
         const b: File = book ? book : this.activeFile;
+        if (index < 0 || index >= b.bookmarks.length || isImportedBookmark(b.bookmarks[ index ])) {
+            return;
+        }
         b.bookmarks.splice(index, 1);
         this.onDidRemoveBookmarkEmitter.fire({
             bookmark: b,
@@ -359,13 +362,17 @@ export class Controller {
         });
     }
 
-    public updateLabel(index: number, position: vscode.Position, newLabel: string): void {
-        this.activeFile.bookmarks[ index ].line = position.line;
-        this.activeFile.bookmarks[ index ].column = position.character;
-        this.activeFile.bookmarks[ index ].label = newLabel;
+    public updateLabel(index: number, position: vscode.Position, newLabel: string, book?: File): void {
+        const b: File = book ? book : this.activeFile;
+        if (index < 0 || index >= b.bookmarks.length || isImportedBookmark(b.bookmarks[ index ])) {
+            return;
+        }
+        b.bookmarks[ index ].line = position.line;
+        b.bookmarks[ index ].column = position.character;
+        b.bookmarks[ index ].label = newLabel;
         if (newLabel === '' || newLabel === undefined) {
             this.onDidUpdateBookmarkEmitter.fire({
-                file: this.activeFile,
+                file: b,
                 index,
                 line: position.line + 1,
                 column: position.character + 1,
@@ -373,7 +380,7 @@ export class Controller {
             });
         } else {
             this.onDidUpdateBookmarkEmitter.fire({
-                file: this.activeFile,
+                file: b,
                 index,
                 line: position.line + 1,
                 column: position.character + 1,
@@ -384,6 +391,9 @@ export class Controller {
 
     public updateBookmark(index: number, oldLine: number, newLine: number, book?: File): void {
         const b: File = book ? book : this.activeFile;
+        if (index < 0 || index >= b.bookmarks.length || isImportedBookmark(b.bookmarks[ index ])) {
+            return;
+        }
         b.bookmarks[ index ].line = newLine;
         if (!b.bookmarks[ index ].label) {
             this.onDidUpdateBookmarkEmitter.fire({

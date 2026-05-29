@@ -263,13 +263,17 @@ export class BookmarkProvider implements vscode.TreeDataProvider<SidebarNode> {
                                                     if (bb.path === elementInside.detail) {
 
                                                         const point: Point = parsePosition(elementInside.description);
+                                                        const previewLabel = labelFromListItem(elementInside.label);
+                                                        const previewBookmark = findBookmarkPreviewSource(bb, point, sourceNode.sourceId, previewLabel);
                                                         books.push(
                                                             {
                                                                 file: elementInside.detail,
                                                                 line: point.line,
                                                                 column: point.column,
                                                                 preview: elementInside.label.replace(codicons.tag, "\u270E"),
-                                                                uri: elementInside.uri
+                                                                uri: elementInside.uri,
+                                                                sourceId: previewBookmark?.sourceId,
+                                                                label: previewBookmark?.label
                                                             }
                                                         );
                                                     }
@@ -299,11 +303,7 @@ export class BookmarkProvider implements vscode.TreeDataProvider<SidebarNode> {
                     const hidePosition = Container.context.globalState.get<boolean>("bookmarks.sidebar.hidePosition", false);
 
                     for (const bbb of ne.books) {
-                        ll.push(new BookmarkNode(bbb.preview, !hidePosition ? `(Ln ${bbb.line}, Col ${bbb.column})` : undefined, vscode.TreeItemCollapsibleState.None, BookmarkNodeKind.NODE_BOOKMARK, null, [], {
-                            command: "_bookmarks.jumpTo",
-                            title: "",
-                            arguments: [ bbb.file, bbb.line, bbb.column, bbb.uri ],
-                        }));
+                        ll.push(createBookmarkNode(bbb, hidePosition));
                     }
 
                     resolve(ll);
@@ -366,13 +366,17 @@ export class BookmarkProvider implements vscode.TreeDataProvider<SidebarNode> {
                                                 if (bb.path === elementInside.detail) {
 
                                                     const point: Point = parsePosition(elementInside.description);
+                                                    const previewLabel = labelFromListItem(elementInside.label);
+                                                    const previewBookmark = findBookmarkPreviewSource(bb, point, undefined, previewLabel);
                                                     books.push(
                                                         {
                                                             file: elementInside.detail,
                                                             line: point.line,
                                                             column: point.column,
                                                             preview: elementInside.label.replace(codicons.tag, "\u270E"),
-                                                            uri: elementInside.uri
+                                                            uri: elementInside.uri,
+                                                            sourceId: previewBookmark?.sourceId,
+                                                            label: previewBookmark?.label
                                                         }
                                                     );
                                                 }
@@ -394,11 +398,7 @@ export class BookmarkProvider implements vscode.TreeDataProvider<SidebarNode> {
                             const bookmarkNodes: BookmarkNode[] = [];
                             lll.forEach(FileNode => {
                                 for (const bbb of FileNode.books) {
-                                    bookmarkNodes.push(new BookmarkNode(bbb.preview, !hidePosition ? `(Ln ${bbb.line}, Col ${bbb.column})` : undefined, vscode.TreeItemCollapsibleState.None, BookmarkNodeKind.NODE_BOOKMARK, null, [], {
-                                        command: "_bookmarks.jumpTo",
-                                        title: "",
-                                        arguments: [ bbb.file, bbb.line, bbb.column, bbb.uri ],
-                                    }));
+                                    bookmarkNodes.push(createBookmarkNode(bbb, hidePosition));
                                 }
                             });
                             resolve([ tagFilterActionNode, ...bookmarkNodes ]);
@@ -433,6 +433,26 @@ function tagFilterDescription(tagQuery: TagFilterQuery): string {
 
 function bookmarkSource(bookmark: Bookmark): string {
     return bookmark.sourceId && bookmark.sourceId.length > 0 ? bookmark.sourceId : MANUAL_BOOKMARK_SOURCE;
+}
+
+function labelFromListItem(label: string): string {
+    return label.startsWith(`${codicons.tag} `) ? label.slice(`${codicons.tag} `.length) : "";
+}
+
+function findBookmarkPreviewSource(file: File, point: Point, sourceId: string | undefined, label: string): Bookmark | undefined {
+    return file.bookmarks.find(bookmark =>
+        bookmark.line === point.line - 1 &&
+        bookmark.column === point.column - 1 &&
+        (sourceId === undefined || bookmarkSource(bookmark) === sourceId) &&
+        (bookmark.label ?? "") === label);
+}
+
+function createBookmarkNode(preview: BookmarkPreview, hidePosition: boolean): BookmarkNode {
+    return new BookmarkNode(preview.preview, !hidePosition ? `(Ln ${preview.line}, Col ${preview.column})` : undefined, vscode.TreeItemCollapsibleState.None, BookmarkNodeKind.NODE_BOOKMARK, null, [], {
+        command: "_bookmarks.jumpTo",
+        title: "",
+        arguments: [ preview.file, preview.line, preview.column, preview.uri, preview.sourceId, preview.label ],
+    }, preview.sourceId);
 }
 
 function filteredAndSourceBookmarks(file: File, tagQuery: TagFilterQuery, sourceId: string): Bookmark[] {

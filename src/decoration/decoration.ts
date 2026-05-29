@@ -6,7 +6,6 @@
 import { createLineDecoration } from "vscode-ext-decoration";
 import { workspace, ThemeColor, OverviewRulerLane, TextEditor, Range, TextEditorDecorationType, Uri, DecorationRenderOptions, window, DecorationOptions } from "vscode";
 import { Controller } from "../core/controller";
-import { indexOfBookmark } from "../core/operations";
 import { DEFAULT_GUTTER_ICON_BORDER_COLOR, DEFAULT_GUTTER_ICON_FILL_COLOR } from "../core/constants";
 import { getOverviewRulerLaneConfig } from "../utils/overviewRulerLane";
 import { Bookmark } from "../core/bookmark";
@@ -133,10 +132,11 @@ export function updateDecorationsInActiveEditor(
     if (activeEditor.document.lineCount === 1 && activeEditor.document.lineAt(0).text === "") {
         bookmarks.activeFile.bookmarks = [];
     } else {
-        const invalids = [];
-        for (const bookmark of bookmarks.activeFile.bookmarks) {
+        const invalidIndexes: number[] = [];
+        for (let index = 0; index < bookmarks.activeFile.bookmarks.length; index++) {
+            const bookmark = bookmarks.activeFile.bookmarks[ index ];
 
-            if (bookmark.line <= activeEditor.document.lineCount) { 
+            if (bookmark.line >= 0 && bookmark.line < activeEditor.document.lineCount) {
                 const decorationRange = new Range(bookmark.line, 0, bookmark.line, 0);
                 decorationRanges.push(decorationRange);
 
@@ -147,16 +147,12 @@ export function updateDecorationsInActiveEditor(
                     ));
                 }
             } else {
-                invalids.push(bookmark);
+                invalidIndexes.push(index);
             }
         }
 
-        if (invalids.length > 0) {
-            let idxInvalid: number;
-            for (const element of invalids) {
-                idxInvalid = indexOfBookmark(bookmarks.activeFile, element); 
-                bookmarks.activeFile.bookmarks.splice(idxInvalid, 1);
-            }
+        for (let index = invalidIndexes.length - 1; index >= 0; index--) {
+            bookmarks.activeFile.bookmarks.splice(invalidIndexes[ index ], 1);
         }
     }
     // Add common decorations (gutter icons/line highlights)

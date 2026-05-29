@@ -9,7 +9,7 @@
 import * as vscode from "vscode";
 import { Controller } from "../core/controller";
 import { File } from "../core/file";
-import { indexOfBookmark } from "../core/operations";
+import { indexOfManualBookmark, isImportedBookmark } from "../core/operations";
 
 export function updateStickyBookmarks(event: vscode.TextDocumentChangeEvent,
     activeBookmark: File, activeEditor: vscode.TextEditor, controller: Controller): boolean {
@@ -56,6 +56,10 @@ export function updateStickyBookmarks(event: vscode.TextDocumentChangeEvent,
                     }
                 }
 
+                if (isImportedBookmark(activeBookmark.bookmarks[ index ])) {
+                    continue;
+                }
+
                 // also =
                 if (
                     ((activeBookmark.bookmarks[ index ].line > eventLine) && (eventcharacter > 0)) ||
@@ -72,11 +76,11 @@ export function updateStickyBookmarks(event: vscode.TextDocumentChangeEvent,
 
             // delete bookmarks INSIDE the deleted content 
             for (let i = contentChangeEvent.range.start.line; i < contentChangeEvent.range.end.line; i++) {
-                const index = indexOfBookmark(activeBookmark, i); 
+                const index = indexOfManualBookmark(activeBookmark, i);
 
                 if (index > -1) {
                     if (keepBookmarksOnLineDelete) {
-                        const hasBookmarkAfterDeletionBlock = indexOfBookmark(activeBookmark, contentChangeEvent.range.end.line) > -1;
+                        const hasBookmarkAfterDeletionBlock = indexOfManualBookmark(activeBookmark, contentChangeEvent.range.end.line) > -1;
                         if (!hasBookmarkAfterDeletionBlock) {
                             controller.updateBookmark(index, i, contentChangeEvent.range.end.line);
                         } else {
@@ -103,6 +107,9 @@ export function updateStickyBookmarks(event: vscode.TextDocumentChangeEvent,
                     if (textInEventLine === "") {
                         eventcharacter = 0;
                     }
+                }
+                if (isImportedBookmark(activeBookmark.bookmarks[ index ])) {
+                    continue;
                 }
                 if (
                     ((activeBookmark.bookmarks[ index ].line > eventLine) && (eventcharacter > 0)) ||
@@ -207,7 +214,7 @@ function moveStickyBookmarks(direction: string, range: vscode.Range, activeBookm
     if (direction === "up") {
         diffLine = 1;
 
-        const index = indexOfBookmark(activeBookmark, lineMin - 1);
+        const index = indexOfManualBookmark(activeBookmark, lineMin - 1);
         if (index > -1) {
             diffChange = lineMax;
             controller.removeBookmark(index, lineMin - 1);
@@ -216,7 +223,7 @@ function moveStickyBookmarks(direction: string, range: vscode.Range, activeBookm
     } else if (direction === "down") {
         diffLine = -1;
 
-        const index: number = indexOfBookmark(activeBookmark, lineMax + 1);
+        const index: number = indexOfManualBookmark(activeBookmark, lineMax + 1);
         if (index > -1) {
             diffChange = lineMin;
             controller.removeBookmark(index, lineMax + 1);
@@ -234,7 +241,7 @@ function moveStickyBookmarks(direction: string, range: vscode.Range, activeBookm
     }
 
     for (const i in lineRange) {
-        const index = indexOfBookmark(activeBookmark, lineRange[ i ]);
+        const index = indexOfManualBookmark(activeBookmark, lineRange[ i ]);
         if (index > -1) {
             controller.updateBookmark(index, lineRange[ i ],
                 activeBookmark.bookmarks[ index ].line - diffLine);
