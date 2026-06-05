@@ -154,7 +154,7 @@ export class Controller {
         }
     }
 
-    public nextDocumentWithBookmarks(active: File, direction: Directions) {
+    public nextDocumentWithBookmarks(active: File, direction: Directions, bookmarkFilter?: (bookmark: Bookmark) => boolean) {
 
         let currentBookmark: File = active;
         let currentBookmarkId: number;
@@ -193,12 +193,16 @@ export class Controller {
 
             currentBookmark = this.files[ currentBookmarkId ];
 
-            if (currentBookmark.bookmarks.length === 0) {
+            const visibleBookmarks = bookmarkFilter
+                ? currentBookmark.bookmarks.filter(bookmarkFilter)
+                : currentBookmark.bookmarks;
+
+            if (visibleBookmarks.length === 0) {
                 if (currentBookmark === this.activeFile) {
                     resolve(NO_MORE_BOOKMARKS);
                     return;
                 } else {
-                    this.nextDocumentWithBookmarks(currentBookmark, direction)
+                    this.nextDocumentWithBookmarks(currentBookmark, direction, bookmarkFilter)
                         .then((nextDocument) => {
                             resolve(nextDocument);
                             return;
@@ -213,7 +217,7 @@ export class Controller {
                     resolve(currentBookmark.uri ? currentBookmark.uri : currentBookmark.path);
                     return;
                 } else {
-                    this.nextDocumentWithBookmarks(currentBookmark, direction)
+                    this.nextDocumentWithBookmarks(currentBookmark, direction, bookmarkFilter)
                         .then((nextDocument) => {
                             resolve(nextDocument);
                             return;

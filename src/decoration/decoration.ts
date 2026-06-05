@@ -4,7 +4,7 @@
 *--------------------------------------------------------------------------------------------*/
 
 import { createLineDecoration } from "vscode-ext-decoration";
-import { workspace, ThemeColor, OverviewRulerLane, TextEditor, Range, TextEditorDecorationType, Uri, DecorationRenderOptions, window, DecorationOptions } from "vscode";
+import { workspace, ThemeColor, OverviewRulerLane, TextEditor, Range, TextEditorDecorationType, Uri, DecorationRenderOptions, window, DecorationOptions, ThemableDecorationAttachmentRenderOptions } from "vscode";
 import { Controller } from "../core/controller";
 import { DEFAULT_GUTTER_ICON_BORDER_COLOR, DEFAULT_GUTTER_ICON_FILL_COLOR } from "../core/constants";
 import { getOverviewRulerLaneConfig } from "../utils/overviewRulerLane";
@@ -33,7 +33,7 @@ export function createBookmarkLabelInlineDecoration(): TextEditorDecorationType 
     const bookmarksLabelInlineFontWeight = workspace.getConfiguration("bookmarks").get("label.inline.fontWeight", 400);
     const bookmarksLabelInlineType = workspace.getConfiguration("bookmarks").get<string>("label.inline.type", "bordered");
 
-    const afterOptions: any = {
+    const afterOptions: ThemableDecorationAttachmentRenderOptions = {
         fontStyle: labelInlineFontStyle,
         textDecoration: `none;margin:0 0 0 ${bookmarksLabelInlineMargin}ch;` +
                         `font-weight:${bookmarksLabelInlineFontWeight}`

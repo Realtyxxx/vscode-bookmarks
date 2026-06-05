@@ -14,7 +14,7 @@ import { createBookmarkDecorations, createBookmarkLabelInlineDecoration, updateD
 import { File } from "./core/file";
 import { Controller } from "./core/controller";
 import { BookmarkIdentity, indexOfBookmarkByIdentity, indexOfManualBookmark, isImportedBookmark, listBookmarks, nextBookmark, sortBookmarks } from "./core/operations";
-import { getProjectBookmarksUri, getProjectBookmarkSourcesPattern, isProjectBookmarksInternalWrite, loadBookmarks, reloadBookmarks, saveBookmarks } from "./storage/workspaceState";
+import { isProjectBookmarksInternalWrite, loadBookmarks, reloadBookmarks, saveBookmarks } from "./storage/workspaceState";
 import { pickController } from "./quickpick/controllerPicker";
 import { expandSelectionToNextBookmark, selectBookmarkedLines, shrinkSelection } from "./selections";
 import { BookmarksExplorer } from "./sidebar/bookmarkProvider";
@@ -44,6 +44,7 @@ import {
     getSidebarTagFilterQuery,
     hasActiveSidebarTagFilter,
     isValidTagFilterExpression,
+    matchesTagFilterQuery,
     setSidebarTagFilter,
     setSidebarTagFilterExpression,
     selectAllTagsAction,
@@ -864,7 +865,6 @@ export async function activate(context: vscode.ExtensionContext) {
         }
         debouncedUpdateStatusBar();
     }
-
     function setupProjectBookmarksWatchers(): void {
         projectBookmarksWatchers.forEach(watcher => watcher.dispose());
         projectBookmarksWatchers = [];
@@ -875,9 +875,9 @@ export async function activate(context: vscode.ExtensionContext) {
         }
 
         for (const workspaceFolder of vscode.workspace.workspaceFolders) {
-            const pattern = new vscode.RelativePattern(workspaceFolder, ".vscode/bookmarks.json");
+            const pattern = new vscode.RelativePattern(workspaceFolder, "**/.vscode/bookmarks.json");
             const watcher = vscode.workspace.createFileSystemWatcher(pattern);
-            const sourcePattern = new vscode.RelativePattern(workspaceFolder, getProjectBookmarkSourcesPattern());
+            const sourcePattern = new vscode.RelativePattern(workspaceFolder, "**/.vscode/bookmarks.d/*.json");
             const sourceWatcher = vscode.workspace.createFileSystemWatcher(sourcePattern);
             const reload = debounce(async (uri: Uri) => {
                 if (isProjectBookmarksInternalWrite(uri)) {
@@ -910,9 +910,11 @@ export async function activate(context: vscode.ExtensionContext) {
     }
 
     async function reloadProjectBookmarks(workspaceFolder: vscode.WorkspaceFolder, uri: Uri): Promise<void> {
-        const expectedUri = getProjectBookmarksUri(workspaceFolder);
-        const sourcePrefix = vscode.Uri.joinPath(workspaceFolder.uri, ".vscode", "bookmarks.d").toString();
-        if (uri.toString() !== expectedUri.toString() && !uri.toString().startsWith(`${sourcePrefix}/`)) {
+        const relPath = vscode.workspace.asRelativePath(uri, false);
+        const isBookmarksJson = relPath.endsWith(".vscode/bookmarks.json") || relPath === ".vscode/bookmarks.json";
+        const isAgentSourceJson = relPath.includes(".vscode/bookmarks.d/") && relPath.endsWith(".json");
+
+        if (!isBookmarksJson && !isAgentSourceJson) {
             return;
         }
 
@@ -1251,8 +1253,13 @@ export async function activate(context: vscode.ExtensionContext) {
             return;
         }
 
+        // Obtain current filter query and compute filtered bookmarks for the active file
+        const filterQuery = getSidebarTagFilterQuery();
+        const visibleBookmarks = filteredBookmarksForQuery(activeController.activeFile, filterQuery);
+        const bookmarkFilter = (bm: import("./core/bookmark").Bookmark) => matchesTagFilterQuery(bm, filterQuery);
+
         // 
-        nextBookmark(activeController.activeFile, vscode.window.activeTextEditor.selection.active, direction)
+        nextBookmark(activeController.activeFile, vscode.window.activeTextEditor.selection.active, direction, visibleBookmarks)
             .then((next) => {
                 if (typeof next === "number") {
 
@@ -1260,7 +1267,7 @@ export async function activate(context: vscode.ExtensionContext) {
                         return;
                     }
 
-                    activeController.nextDocumentWithBookmarks(activeController.activeFile, direction)
+                    activeController.nextDocumentWithBookmarks(activeController.activeFile, direction, bookmarkFilter)
                         .then((nextDocument) => {
 
                             if (nextDocument === NO_MORE_BOOKMARKS) {
@@ -1280,20 +1287,21 @@ export async function activate(context: vscode.ExtensionContext) {
                             //   const activeDocument = getRelativePath(activeController.workspaceFolder?.uri?.path, vscode.window.activeTextEditor.document.uri.fsPath);
                             //   if (nextDocument.toString() === activeDocument) {
                             if (uriDocument.fsPath === vscode.window.activeTextEditor.document.uri.fsPath) {
-                                const bookmarkIndex = direction === Directions.Forward ? 0 : activeController.activeFile.bookmarks.length - 1;
-                                revealPosition(activeController.activeFile.bookmarks[ bookmarkIndex ].line,
-                                    activeController.activeFile.bookmarks[ bookmarkIndex ].column);
+                                const filteredBms = filteredBookmarksForQuery(activeController.activeFile, filterQuery);
+                                if (filteredBms.length === 0) { return; }
+                                const bookmarkIndex = direction === Directions.Forward ? 0 : filteredBms.length - 1;
+                                revealPosition(filteredBms[ bookmarkIndex ].line,
+                                    filteredBms[ bookmarkIndex ].column);
                             } else {
-                                // const uriDocument = !activeController.workspaceFolder
-                                //     ? Uri.file(nextDocument.toString())
-                                //     : appendPath(activeController.workspaceFolder.uri, nextDocument.toString());
                                 const tabGroupColumn = findTabGroupColumn(uriDocument, vscode.window.activeTextEditor.viewColumn);
 
                                 vscode.workspace.openTextDocument(uriDocument).then(doc => {
                                     vscode.window.showTextDocument(doc, tabGroupColumn).then(() => {
-                                        const bookmarkIndex = direction === Directions.Forward ? 0 : activeController.activeFile.bookmarks.length - 1;
-                                        revealPosition(activeController.activeFile.bookmarks[ bookmarkIndex ].line,
-                                            activeController.activeFile.bookmarks[ bookmarkIndex ].column);
+                                        const filteredBms = filteredBookmarksForQuery(activeController.activeFile, filterQuery);
+                                        if (filteredBms.length === 0) { return; }
+                                        const bookmarkIndex = direction === Directions.Forward ? 0 : filteredBms.length - 1;
+                                        revealPosition(filteredBms[ bookmarkIndex ].line,
+                                            filteredBms[ bookmarkIndex ].column);
                                     });
                                 });
                             }

@@ -10,6 +10,7 @@ import {
     l10n,
     Uri,
     FileType,
+    RelativePattern,
 } from "vscode";
 import { Container } from "../core/container";
 import {
@@ -21,6 +22,7 @@ import {
     writeFileUri,
 } from "../utils/fs";
 import { Controller } from "../core/controller";
+import { File } from "../core/file";
 import {
     mergeAgentBookmarkSource,
     validateAgentBookmarkSource,
@@ -33,6 +35,195 @@ import path = require("path");
 
 const projectBookmarksInternalWrites = new Set<string>();
 export const bookmarkValidationResults = new Map<string, ValidationResult>();
+
+interface BookmarkFileLike {
+    path?: unknown;
+    fsPath?: unknown;
+}
+
+interface BookmarkJsonLike {
+    bookmarks?: unknown;
+    files?: unknown;
+}
+
+interface AgentBookmarkSourceLike {
+    source?: unknown;
+    files?: unknown;
+}
+
+interface ProjectBookmarkTarget {
+    uri: Uri;
+    relativePrefix: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function normalizeRelativePath(filePath: string): string {
+    return filePath.replace(/\\/g, "/");
+}
+
+function getSubfolderFromBookmarksUri(uri: Uri): string {
+    return path.dirname(path.dirname(uri.fsPath));
+}
+
+function getSubfolderFromBookmarkSourceUri(uri: Uri): string {
+    return path.dirname(path.dirname(path.dirname(uri.fsPath)));
+}
+
+function getProjectBookmarksUriForSubfolder(subfolderPath: string): Uri {
+    return Uri.file(path.join(subfolderPath, ".vscode", "bookmarks.json"));
+}
+
+function getRelativePrefix(workspaceUri: Uri, subfolderPath: string): string {
+    return normalizeRelativePath(path.relative(workspaceUri.fsPath, subfolderPath));
+}
+
+function prefixBookmarkFilePaths(file: BookmarkFileLike, prefix: string): void {
+    if (typeof file.path === "string") {
+        file.path = prefix + file.path.replace(/^\$ROOTPATH\$[\\/]?/, "");
+    }
+    if (typeof file.fsPath === "string") {
+        file.fsPath = prefix + file.fsPath.replace(/^\$ROOTPATH\$[\\/]?/, "");
+    }
+}
+
+function prefixBookmarkPaths<T>(jsonObject: T, relativeSubfolder: string): T {
+    if (!relativeSubfolder) {
+        return jsonObject;
+    }
+    const prefix = relativeSubfolder.replace(/\\/g, "/") + "/";
+    if (Array.isArray(jsonObject)) {
+        for (const file of jsonObject) {
+            if (isRecord(file)) {
+                prefixBookmarkFilePaths(file, prefix);
+            }
+        }
+    } else if (isRecord(jsonObject)) {
+        const bookmarkJson = jsonObject as BookmarkJsonLike;
+        if (Array.isArray(bookmarkJson.bookmarks)) {
+            for (const file of bookmarkJson.bookmarks) {
+                if (isRecord(file)) {
+                    prefixBookmarkFilePaths(file, prefix);
+                }
+            }
+        } else if (Array.isArray(bookmarkJson.files)) {
+            for (const file of bookmarkJson.files) {
+                if (isRecord(file)) {
+                    prefixBookmarkFilePaths(file, prefix);
+                }
+            }
+        }
+    }
+    return jsonObject;
+}
+
+function prefixAgentSourcePaths<T>(source: T, relativeSubfolder: string): T {
+    if (!relativeSubfolder || !isRecord(source) || !Array.isArray(source.files)) {
+        return source;
+    }
+    const prefix = relativeSubfolder.replace(/\\/g, "/") + "/";
+    for (const file of source.files) {
+        if (isRecord(file) && typeof file.path === "string") {
+            file.path = prefix + file.path;
+        }
+    }
+    return source;
+}
+
+function buildProjectBookmarkTargets(
+    workspaceUri: Uri,
+    bookmarkFiles: Uri[],
+    sourceUris: Uri[],
+): ProjectBookmarkTarget[] {
+    const targetUris = new Set<string>();
+    targetUris.add(Uri.joinPath(workspaceUri, ".vscode", "bookmarks.json").toString());
+
+    for (const uri of bookmarkFiles) {
+        targetUris.add(uri.toString());
+    }
+
+    for (const uri of sourceUris) {
+        targetUris.add(
+            getProjectBookmarksUriForSubfolder(
+                getSubfolderFromBookmarkSourceUri(uri),
+            ).toString(),
+        );
+    }
+
+    const targets = Array.from(targetUris, (uriStr) => {
+        const uri = Uri.parse(uriStr);
+        return {
+            uri,
+            relativePrefix: getRelativePrefix(
+                workspaceUri,
+                getSubfolderFromBookmarksUri(uri),
+            ),
+        };
+    });
+
+    targets.sort((a, b) => b.relativePrefix.length - a.relativePrefix.length);
+    return targets;
+}
+
+function getFallbackProjectBookmarkTarget(
+    targets: ProjectBookmarkTarget[],
+): ProjectBookmarkTarget {
+    return (
+        targets.find((target) => target.relativePrefix === "") ??
+        targets[targets.length - 1]
+    );
+}
+
+function groupFilesByProjectBookmarkTarget(
+    targets: ProjectBookmarkTarget[],
+    files: File[],
+): Map<string, File[]> {
+    const groupedFiles = new Map<string, File[]>();
+
+    for (const target of targets) {
+        groupedFiles.set(target.uri.toString(), []);
+    }
+
+    const fallbackTarget = getFallbackProjectBookmarkTarget(targets);
+
+    for (const file of files) {
+        const matchedTarget =
+            targets.find(
+                (target) =>
+                    target.relativePrefix &&
+                    (file.path.startsWith(target.relativePrefix + "/") ||
+                        file.path === target.relativePrefix),
+            ) ?? fallbackTarget;
+        const targetKey = matchedTarget.uri.toString();
+        groupedFiles.set(targetKey, [
+            ...(groupedFiles.get(targetKey) ?? []),
+            file,
+        ]);
+    }
+
+    return groupedFiles;
+}
+
+function cloneFilesForProjectBookmarkTarget(
+    files: File[],
+    target: ProjectBookmarkTarget,
+): File[] {
+    return files.map((file) => {
+        const cloned = JSON.parse(JSON.stringify(file)) as File;
+        if (target.relativePrefix) {
+            cloned.path = cloned.path.substring(target.relativePrefix.length + 1);
+        }
+        return cloned;
+    });
+}
+
+export const __testables = {
+    buildProjectBookmarkTargets,
+    cloneFilesForProjectBookmarkTarget,
+    groupFilesByProjectBookmarkTarget,
+};
 
 function canSaveBookmarksInProject(): boolean {
     let saveBookmarksInProject: boolean = workspace
@@ -148,18 +339,20 @@ async function createWorkspaceResolver(
 
 async function getProjectBookmarkSourceUris(
     workspaceFolder: WorkspaceFolder,
-): Promise<Uri[]> {
-    const sourceDirectory = appendPath(
-        appendPath(workspaceFolder.uri, ".vscode"),
-        "bookmarks.d",
-    );
+): Promise<{ uri: Uri; relativeSubfolder: string }[]> {
     try {
-        const entries = await workspace.fs.readDirectory(sourceDirectory);
-        return entries
-            .filter(
-                ([name, type]) => type === FileType.File && name.endsWith(".json"),
-            )
-            .map(([name]) => appendPath(sourceDirectory, name));
+        const sourceUris = await workspace.findFiles(
+            new RelativePattern(workspaceFolder, "**/.vscode/bookmarks.d/*.json"),
+            "**/node_modules/**",
+        );
+        return sourceUris.map((uri) => {
+            const subfolderPath = getSubfolderFromBookmarkSourceUri(uri);
+            const relativeSubfolder = path.relative(workspaceFolder.uri.fsPath, subfolderPath);
+            return {
+                uri,
+                relativeSubfolder,
+            };
+        });
     } catch {
         return [];
     }
@@ -173,18 +366,22 @@ async function loadAgentBookmarkSources(
         return;
     }
 
-    const sourceUris = await getProjectBookmarkSourceUris(workspaceFolder);
-    for (const sourceUri of sourceUris) {
+    const sourceInfos = await getProjectBookmarkSourceUris(workspaceFolder);
+    for (const { uri: sourceUri, relativeSubfolder } of sourceInfos) {
         let sourceId: string | undefined;
         try {
-            const source = (await readFileUri(sourceUri)) as unknown;
+            let source = (await readFileUri(sourceUri)) as unknown;
             if (
-                source &&
-        typeof source === "object" &&
-        typeof (source as any).source === "string"
+                isRecord(source) &&
+                typeof (source as AgentBookmarkSourceLike).source === "string"
             ) {
-                sourceId = (source as any).source;
+                sourceId = (source as AgentBookmarkSourceLike).source as string;
             }
+
+            if (relativeSubfolder && source && typeof source === "object") {
+                source = prefixAgentSourcePaths(source, relativeSubfolder);
+            }
+
             const validation = validateAgentBookmarkSource(
                 source,
                 await createWorkspaceResolver(workspaceFolder, source),
@@ -246,14 +443,29 @@ export async function loadBookmarks(
     const newController = new Controller(workspaceFolder);
 
     if (saveBookmarksInProject) {
-        const bookmarksFileInProject = getProjectBookmarksUri(workspaceFolder);
-        if (!(await uriExists(bookmarksFileInProject))) {
-            await loadAgentBookmarkSources(newController, workspaceFolder);
-            return newController;
-        }
         try {
-            const contents = await readFileUri(bookmarksFileInProject);
-            newController.loadFrom(contents, true);
+            const bookmarkFiles = await workspace.findFiles(
+                new RelativePattern(workspaceFolder, "**/.vscode/bookmarks.json"),
+                "**/node_modules/**",
+            );
+
+            for (const uri of bookmarkFiles) {
+                try {
+                    const contents = await readFileUri(uri);
+                    const subfolderPath = getSubfolderFromBookmarksUri(uri);
+                    const relativeSubfolder = path.relative(workspaceFolder.uri.fsPath, subfolderPath);
+
+                    let jsonObject = contents;
+                    if (relativeSubfolder && jsonObject) {
+                        jsonObject = prefixBookmarkPaths(jsonObject, relativeSubfolder);
+                    }
+                    newController.loadFrom(jsonObject, true);
+                } catch (error) {
+                    window.showErrorMessage(
+                        l10n.t("Error loading Bookmarks from {0}: ", workspace.asRelativePath(uri, false)) + error.toString(),
+                    );
+                }
+            }
             await loadAgentBookmarkSources(newController, workspaceFolder);
             return newController;
         } catch (error) {
@@ -280,37 +492,71 @@ export function saveBookmarks(controller: Controller): void {
     const saveBookmarksInProject: boolean = canSaveBookmarksInProject();
 
     if (saveBookmarksInProject) {
-        const bookmarksFileInProject = getProjectBookmarksUri(
-            controller.workspaceFolder,
-        );
-        markProjectBookmarksInternalWrite(bookmarksFileInProject);
-
         void (async () => {
             try {
                 const savedController = controller.zip();
-                // avoid empty bookmarks.json file
-                if (!savedController.hasAnyBookmark()) {
-                    if (await uriExists(bookmarksFileInProject)) {
-                        await deleteFileUri(bookmarksFileInProject);
-                    }
-                    return;
-                }
 
-                if (
-                    !(await uriExists(
-                        appendPath(controller.workspaceFolder.uri, ".vscode"),
-                    ))
-                ) {
-                    await createDirectoryUri(
-                        appendPath(controller.workspaceFolder.uri, ".vscode"),
-                    );
-                }
-                await writeFileUri(
-                    bookmarksFileInProject,
-                    JSON.stringify(savedController, null, "\t"),
+                // Find all existing subdirectory bookmarks.json files in the workspace
+                const bookmarkFiles = await workspace.findFiles(
+                    new RelativePattern(controller.workspaceFolder, "**/.vscode/bookmarks.json"),
+                    "**/node_modules/**",
                 );
-            } finally {
-                unmarkProjectBookmarksInternalWriteSoon(bookmarksFileInProject);
+                const sourceInfos = await getProjectBookmarkSourceUris(
+                    controller.workspaceFolder,
+                );
+                const targets = buildProjectBookmarkTargets(
+                    controller.workspaceFolder.uri,
+                    bookmarkFiles,
+                    sourceInfos.map((sourceInfo) => sourceInfo.uri),
+                );
+                const groupedFiles = groupFilesByProjectBookmarkTarget(
+                    targets,
+                    savedController.files,
+                );
+
+                // Write or delete each target file
+                for (const target of targets) {
+                    const targetUri = target.uri;
+                    const filesForTarget = groupedFiles.get(targetUri.toString()) || [];
+
+                    if (filesForTarget.length === 0) {
+                        if (await uriExists(targetUri)) {
+                            markProjectBookmarksInternalWrite(targetUri);
+                            try {
+                                await deleteFileUri(targetUri);
+                            } finally {
+                                unmarkProjectBookmarksInternalWriteSoon(targetUri);
+                            }
+                        }
+                        continue;
+                    }
+
+                    // Create a temporary Controller structure to serialize
+                    const tempController = new Controller(controller.workspaceFolder);
+                    tempController.files = cloneFilesForProjectBookmarkTarget(
+                        filesForTarget,
+                        target,
+                    );
+
+                    const parentDir = Uri.file(path.dirname(targetUri.fsPath));
+                    if (!(await uriExists(parentDir))) {
+                        await createDirectoryUri(parentDir);
+                    }
+
+                    markProjectBookmarksInternalWrite(targetUri);
+                    try {
+                        await writeFileUri(
+                            targetUri,
+                            JSON.stringify(tempController, null, "\t"),
+                        );
+                    } finally {
+                        unmarkProjectBookmarksInternalWriteSoon(targetUri);
+                    }
+                }
+            } catch (error) {
+                window.showErrorMessage(
+                    l10n.t("Error saving Bookmarks: ") + error.toString(),
+                );
             }
         })();
     } else {

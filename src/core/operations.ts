@@ -50,7 +50,7 @@ export function indexOfManualBookmark(file: File, line: number): number {
     return -1;
 }
 
-export function nextBookmark(file: File, currentPosition: Position, direction: Directions): Promise<number | Position> {
+export function nextBookmark(file: File, currentPosition: Position, direction: Directions, filteredBookmarks?: Bookmark[]): Promise<number | Position> {
     return new Promise((resolve, reject) => {
 
         if (typeof file.bookmarks === "undefined") {
@@ -58,9 +58,11 @@ export function nextBookmark(file: File, currentPosition: Position, direction: D
             return;
         }
 
+        const bookmarks = filteredBookmarks ?? file.bookmarks;
+
         const navigateThroughAllFiles: boolean = workspace.getConfiguration("bookmarks").get("navigateThroughAllFiles", true);
 
-        if (file.bookmarks.length === 0) {
+        if (bookmarks.length === 0) {
             if (navigateThroughAllFiles) {
                 resolve(NO_BOOKMARKS);
                 return;
@@ -75,7 +77,7 @@ export function nextBookmark(file: File, currentPosition: Position, direction: D
         let nextBookmark: Position;
 
         if (direction === Directions.Forward) {
-            for (const element of file.bookmarks) {
+            for (const element of bookmarks) {
                 if (element.line > currentPosition.line) {
                     nextBookmark = new Position(element.line, element.column); // .line
                     break;
@@ -90,7 +92,7 @@ export function nextBookmark(file: File, currentPosition: Position, direction: D
                     resolve(NO_BOOKMARKS_AFTER);
                     return;
                 } else {
-                    resolve(new Position(file.bookmarks[ 0 ].line, file.bookmarks[ 0 ].column));
+                    resolve(new Position(bookmarks[ 0 ].line, bookmarks[ 0 ].column));
                     return;
                 }
             } else {
@@ -98,8 +100,8 @@ export function nextBookmark(file: File, currentPosition: Position, direction: D
                 return;
             }
         } else { // JUMP_BACKWARD
-            for (let index = file.bookmarks.length - 1; index >= 0; index--) {
-                const element = file.bookmarks[ index ];
+            for (let index = bookmarks.length - 1; index >= 0; index--) {
+                const element = bookmarks[ index ];
                 if (element.line < currentPosition.line) {
                     nextBookmark = new Position(element.line, element.column); // .line
                     break;
@@ -113,7 +115,7 @@ export function nextBookmark(file: File, currentPosition: Position, direction: D
                     resolve(NO_BOOKMARKS_BEFORE);
                     return;
                 } else {
-                    resolve(new Position(file.bookmarks[ file.bookmarks.length - 1 ].line, file.bookmarks[ file.bookmarks.length - 1 ].column));
+                    resolve(new Position(bookmarks[ bookmarks.length - 1 ].line, bookmarks[ bookmarks.length - 1 ].column));
                     return;
                 }
             } else {

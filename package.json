@@ -2,7 +2,7 @@
     "name": "agent-bookmarks",
     "displayName": "agent-bookmarks",
     "description": "Mark lines, jump to them, and keep project bookmarks in sync with agent edits",
-    "version": "15.1.0",
+    "version": "15.3.1",
     "publisher": "realtyxxx",
     "engines": {
         "vscode": "^1.80.0"

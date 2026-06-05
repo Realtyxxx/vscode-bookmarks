@@ -139,16 +139,19 @@ suite("Tag Filter Suite", () => {
         });
 
         test("ToggleAllTagsNode is present as first child and reflects checked state of tags", async () => {
-            const mockState: Record<string, any> = {};
-            const mockContext: any = {
-                workspaceState: {
-                    get: (key: string, defaultValue: any) => mockState[key] ?? defaultValue,
-                    update: (key: string, value: any) => {
-                        mockState[key] = value;
-                        return Promise.resolve();
-                    }
-                }
+            const mockState: Record<string, unknown> = {};
+            const mockWorkspaceState: vscode.Memento = {
+                keys: () => Object.keys(mockState),
+                get: <T>(key: string, defaultValue?: T): T | undefined =>
+                    key in mockState ? (mockState[key] as T) : defaultValue,
+                update: (key: string, value: unknown) => {
+                    mockState[key] = value;
+                    return Promise.resolve();
+                },
             };
+            const mockContext = {
+                workspaceState: mockWorkspaceState,
+            } as vscode.ExtensionContext;
             Container.context = mockContext;
 
             const controller = new Controller(undefined);

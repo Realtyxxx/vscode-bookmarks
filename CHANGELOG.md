@@ -1,3 +1,33 @@
+## [15.3.1] - 2026-06-05
+
+### Fixed
+
+- **Subdirectory Save Target Creation**: Saving manual bookmarks now creates
+  `.vscode/bookmarks.json` beside discovered subdirectory
+  `.vscode/bookmarks.d/*.json` sources, even when the subproject did not
+  already have a manual bookmarks file.
+- **Save Error Visibility**: Project bookmark save failures now surface as IDE
+  error messages instead of being silently swallowed.
+
+### Internal
+
+- Added regression coverage for subdirectory project bookmark save target
+  selection.
+- Cleaned TypeScript lint warnings and added markdownlint configuration for the
+  historical changelog format.
+
+## [15.3.0] - 2026-06-04
+
+### Added
+
+- **Recursive Subdirectory Configuration Scanning**: Support scanning and loading project bookmarks (`.vscode/bookmarks.json` and `.vscode/bookmarks.d/*.json`) from all subdirectories. When saving, manual bookmarks are distributed back to their original subdirectory roots using longest path prefix matching, and empty files are cleaned up automatically.
+
+## [15.2.0] - 2026-05-30
+
+### Added
+
+- **Filter-Aware Jump Navigation**: `Jump to Next` and `Jump to Previous` commands now only navigate through bookmarks matching the active tag/source filter. When filters are active, bookmarks excluded by the filter are skipped during both intra-file and cross-file navigation.
+
 ## [15.1.0] - 2026-05-30
 
 ### Added
@@ -23,6 +53,15 @@
 - **TreeView Disconnection Root-cause**: Resolved tree view checkbox event disconnection by eliminating duplicate `registerTreeDataProvider` registrations.
 - **Persistence & Isolation**: Migrated all active filtering states to `workspaceState` to isolate active filter states by workspace, preventing filter leaks and SQLite write race conditions.
 - **Stability & Performance**: Fixed runtime TypeErrors on checkbox toggles, prevented line out-of-bounds errors, and ensured immediate editor decoration redraws.
+
+## [14.2.0] - 2026-05-23
+
+### Added
+
+- **Inline Label Styling**: Added visible line-end labels in the editor with configurable styling (bordered, inverse, none).
+- **Status Bar Summary counter**: Show a summary counter of all workspace bookmarks in the status bar with a click action to open the global list.
+- **External Configuration Watcher**: Support auto-reloading bookmarks when `.vscode/bookmarks.json` is modified externally, with debounce protection to prevent reload loops.
+- **Extension Renamed**: Renamed the extension to `realtyxxx.agent-bookmarks` to coexist with the upstream Bookmarks extension and target Antigravity IDE compatibility.
 
 ## [14.1.1] - 2026-04-07
 
