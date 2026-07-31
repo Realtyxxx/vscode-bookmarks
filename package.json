@@ -2,7 +2,7 @@
     "name": "agent-bookmarks",
     "displayName": "agent-bookmarks",
     "description": "Mark lines, jump to them, and keep project bookmarks in sync with agent edits",
-    "version": "15.3.1",
+    "version": "15.5.1",
     "publisher": "realtyxxx",
     "engines": {
         "vscode": "^1.80.0"
@@ -881,6 +881,16 @@
                     "default": true,
                     "description": "%bookmarks.configuration.label.inline.enabled.description%"
                 },
+                "bookmarks.label.inline.renderAboveIfBlank": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "%bookmarks.configuration.label.inline.renderAboveIfBlank.description%"
+                },
+                "bookmarks.label.inline.insertBlankLineAboveOnCreate": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "%bookmarks.configuration.label.inline.insertBlankLineAboveOnCreate.description%"
+                },
                 "bookmarks.label.inline.margin": {
                     "type": "integer",
                     "minimum": 0,
@@ -1122,7 +1132,7 @@
         "@types/vscode": "1.80.0",
         "@typescript-eslint/eslint-plugin": "^6.21.0",
         "@typescript-eslint/parser": "^6.21.0",
-        "@vscode/test-electron": "^2.5.2",
+        "@vscode/test-electron": "^3.1.0",
         "eslint": "^8.1.0",
         "eslint-config-vscode-ext": "^1.1.0",
         "mocha": "^11.1.0",

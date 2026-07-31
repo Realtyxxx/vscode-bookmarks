@@ -82,6 +82,8 @@
     "bookmarks.configuration.confirmClear.enumDescriptions.always": "始终显示确认消息",
     "bookmarks.configuration.confirmClear.enumDescriptions.commandPalette": "仅在从命令面板执行时显示确认消息",
     "bookmarks.configuration.label.inline.enabled.description": "启用在含有标签的书签所在行旁边显示书签标签文本",
+    "bookmarks.configuration.label.inline.renderAboveIfBlank.description": "当上一行为空行时，将书签内联标签渲染到上一空行，同时保持书签导航仍指向原代码行。",
+    "bookmarks.configuration.label.inline.insertBlankLineAboveOnCreate.description": "创建带标签书签时，在目标代码行上方插入真实空行，并将行内标签渲染到该空行。此设置会修改已打开文件，且只在用户明确创建带标签书签时触发。",
     "bookmarks.configuration.label.inline.margin.description": "行尾与书签标签内联文本之间的间距。仅当 bookmarks.label.inline.enabled 设置启用时才适用",
     "bookmarks.configuration.label.inline.fontStyle.description": "书签标签内联文本的字体样式（例如 'italic'）。仅当 bookmarks.label.inline.enabled 设置启用时才适用",
     "bookmarks.configuration.label.inline.fontWeight.description": "书签标签内联文本的字体粗细。仅当 bookmarks.label.inline.enabled 设置启用时才适用",

@@ -33,6 +33,7 @@ import { registerExport } from "./commands/export";
 import { registerValidateBookmarkSource } from "./commands/validateBookmarkSource";
 import { registerHelpAndFeedbackView } from "./sidebar/helpAndFeedbackView";
 import { registerWhatsNew } from "./whats-new/commands";
+import { insertBlankLinesAboveInlineLabelTargets } from "./commands/inlineLabelBlankLine";
 import { ViewAs } from "./sidebar/nodes";
 import {
     collectSidebarFilterTags,
@@ -106,7 +107,9 @@ export async function activate(context: vscode.ExtensionContext) {
             cfg.affectsConfiguration("bookmarks.label.inline.margin") ||
             cfg.affectsConfiguration("bookmarks.label.inline.fontStyle") ||
             cfg.affectsConfiguration("bookmarks.label.inline.fontWeight") ||
-            cfg.affectsConfiguration("bookmarks.label.inline.type")
+            cfg.affectsConfiguration("bookmarks.label.inline.type") ||
+            cfg.affectsConfiguration("bookmarks.label.inline.renderAboveIfBlank") ||
+            cfg.affectsConfiguration("bookmarks.label.inline.insertBlankLineAboveOnCreate")
         ) {
             if (bookmarkDecorationType.length > 0) {
                 bookmarkDecorationType.forEach(b => b.dispose());
@@ -1495,7 +1498,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
     async function toggleLabeled(params?: EditorLineNumberContextParams) {
 
-        const selections: Selection[] = [];
+        let selections: Selection[] = [];
 
         if (params) {
             const posAnchor = new Position(params.lineNumber - 1, 0);
@@ -1516,8 +1519,23 @@ export async function activate(context: vscode.ExtensionContext) {
             activeController.activeFile = activeController.fromUri(vscode.window.activeTextEditor.document.uri);
         }
 
+        const prepareSelectionsForNewLabeledBookmark = async (bookmarkSelections: Selection[]) => {
+            const activeEditor = vscode.window.activeTextEditor;
+            const insertBlankLineAboveOnCreate = vscode.workspace.getConfiguration("bookmarks").get<boolean>("label.inline.insertBlankLineAboveOnCreate", false);
+            const hasExistingManualBookmark = bookmarkSelections.some(selection => indexOfManualBookmark(activeController.activeFile, selection.active.line) > -1);
+
+            if (!activeEditor || !insertBlankLineAboveOnCreate || hasExistingManualBookmark) {
+                return bookmarkSelections;
+            }
+
+            const updatedSelections = await insertBlankLinesAboveInlineLabelTargets(activeEditor, bookmarkSelections);
+            activeEditor.selections = updatedSelections;
+            return updatedSelections;
+        };
+
         let suggestion = suggestLabel(vscode.window.activeTextEditor.selection);
         if (!params && suggestion !== "" && useSelectionWhenAvailable()) {
+            selections = await prepareSelectionsForNewLabeledBookmark(selections);
             if (await activeController.toggle(selections, suggestion)) {
                 vscode.window.showTextDocument(vscode.window.activeTextEditor.document, { preview: false, viewColumn: vscode.window.activeTextEditor.viewColumn });
             }
@@ -1570,6 +1588,7 @@ export async function activate(context: vscode.ExtensionContext) {
             .map(t => t.trim())
             .filter(t => t.length > 0);
 
+        selections = await prepareSelectionsForNewLabeledBookmark(selections);
         if (await activeController.toggle(selections, newLabel, undefined, tags)) {
             vscode.window.showTextDocument(vscode.window.activeTextEditor.document, { preview: false, viewColumn: vscode.window.activeTextEditor.viewColumn });
         }

@@ -98,6 +98,8 @@
     "bookmarks.configuration.confirmClear.enumDescriptions.commandPalette": "Only show confirmation message when executed from the Command Palette",
     "bookmarks.configuration.confirmClear.enumDescriptions.sideBar": "Only show confirmation message when executed from the Side Bar",
     "bookmarks.configuration.label.inline.enabled.description": "Enable showing bookmark label text next to actual line with labeled bookmark",
+    "bookmarks.configuration.label.inline.renderAboveIfBlank.description": "Render inline bookmark labels on the previous blank line when available, while keeping bookmark navigation on the original code line.",
+    "bookmarks.configuration.label.inline.insertBlankLineAboveOnCreate.description": "Insert a real blank line above a newly created labeled bookmark target, then render its inline label on that blank line. This setting modifies the opened file and only runs during explicit labeled bookmark creation.",
     "bookmarks.configuration.label.inline.margin.description": "Margin between end of the line and bookmark label inline text. Makes sense only if bookmarks.label.inline.enabled setting enabled",
     "bookmarks.configuration.label.inline.fontStyle.description": "Label inline text font style (e.g. 'italic'). Makes sense only if bookmarks.label.inline.enabled setting enabled",
     "bookmarks.configuration.label.inline.fontWeight.description": "Font thickness for bookmark label inline text. Makes sense only if bookmarks.label.inline.enabled setting enabled",

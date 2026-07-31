@@ -1,3 +1,30 @@
+## [15.5.1] - 2026-07-31
+
+### Fixed
+
+- Localized the warning shown when a blank line cannot be inserted for an
+  inline bookmark label.
+- Updated the VS Code integration test runner to support current macOS
+  application executable names.
+
+## [15.5.0] - 2026-06-05
+
+### Added
+
+- **Blank Line Creation for Inline Labels**: Added
+  `bookmarks.label.inline.insertBlankLineAboveOnCreate` to insert a real blank
+  line above newly created labeled bookmarks and render the inline label on that
+  blank line. The setting is off by default because it modifies the opened file.
+
+## [15.4.0] - 2026-06-05
+
+### Added
+
+- **Above Blank Line Inline Labels**: Added
+  `bookmarks.label.inline.renderAboveIfBlank` to render inline bookmark labels
+  on the previous blank line when available, keeping gutter icons and bookmark
+  navigation anchored to the original code line.
+
 ## [15.3.1] - 2026-06-05
 
 ### Fixed

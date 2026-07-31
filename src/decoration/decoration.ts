@@ -83,8 +83,17 @@ export function createBookmarkDecorations(): TextEditorDecorationType[] {
 function buildDecorationOptionsForInlineBookmarkLabel(
     activeEditor: TextEditor,
     bookmark: Bookmark,
+    renderAboveIfBlank: boolean,
 ): DecorationOptions {
-    const elementLineRange = activeEditor.document.lineAt(bookmark.line).range;
+    let labelLine = bookmark.line;
+    if (renderAboveIfBlank && bookmark.line > 0) {
+        const previousLine = activeEditor.document.lineAt(bookmark.line - 1);
+        if (previousLine.text.trim() === "") {
+            labelLine = bookmark.line - 1;
+        }
+    }
+
+    const elementLineRange = activeEditor.document.lineAt(labelLine).range;
     const decorationOptionsForLabel : DecorationOptions = {
         range : new Range(
             elementLineRange.start.line,
@@ -127,7 +136,10 @@ export function updateDecorationsInActiveEditor(
     const decorationRanges: Range[] = [];
     const decorationOptionsForLabels: DecorationOptions[] = [];
 
-    const bookmarksLabelInlineEnabled = workspace.getConfiguration("bookmarks").get("label.inline.enabled", false);
+    const bookmarksConfiguration = workspace.getConfiguration("bookmarks");
+    const bookmarksLabelInlineEnabled = bookmarksConfiguration.get("label.inline.enabled", false);
+    const bookmarksLabelInlineRenderAboveIfBlank = bookmarksConfiguration.get("label.inline.renderAboveIfBlank", false) ||
+        bookmarksConfiguration.get("label.inline.insertBlankLineAboveOnCreate", false);
     const tagQuery = getSidebarTagFilterQuery();
 
     // Remove all bookmarks if active file is empty
@@ -150,6 +162,7 @@ export function updateDecorationsInActiveEditor(
                     decorationOptionsForLabels.push(buildDecorationOptionsForInlineBookmarkLabel(
                         activeEditor,
                         bookmark,
+                        bookmarksLabelInlineRenderAboveIfBlank,
                     ));
                 }
             } else {
